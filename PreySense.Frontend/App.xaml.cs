@@ -135,7 +135,9 @@ namespace PreySense.Frontend
             ((ViewModels.MainViewModel)mainWindow.DataContext).NotifyApplicationReady();
             Services.OverlayBridge.StartIfNeeded();
 
-            _ = Services.UpdateCheckService.CheckForUpdatesAsync();
+            // Fork of the upstream project: disable the update check so it
+            // does not prompt against hammadzaigham's releases.
+            // _ = Services.UpdateCheckService.CheckForUpdatesAsync();
 
             if (startMinimized)
             {
