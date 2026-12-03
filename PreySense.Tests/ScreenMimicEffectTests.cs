@@ -9,9 +9,9 @@ public class ScreenMimicEffectTests
     [TestMethod]
     public void ScreenMimic_IsWiredToTheCustomEffectDropdownAndEngine()
     {
-        Assert.AreEqual(26, (int)CustomEffectMode.ScreenMimic, "Saved effect indexes must stay stable.");
-        Assert.IsTrue(Enum.TryParse<CustomEffectMode>("ScreenMimic", out var parsed));
-        Assert.AreEqual(CustomEffectMode.ScreenMimic, parsed);
+        // Resolve by name so the persisted index is checked at runtime, not folded at compile time.
+        Assert.AreEqual(26, (int)Enum.Parse<CustomEffectMode>("ScreenMimic"),
+            "Saved effect indexes must stay stable.");
 
         string root = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
         string xaml = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "PreySense.Frontend", "Views", "KeyboardWindow.xaml"));
@@ -25,7 +25,7 @@ public class ScreenMimicEffectTests
         try
         {
             if (DesktopScreenSampler.TrySampleBands(bands))
-                Assert.AreEqual(4, bands.Length);
+                Assert.HasCount(4, bands);
         }
         catch (Exception ex)
         {

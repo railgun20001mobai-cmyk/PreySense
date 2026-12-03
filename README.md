@@ -1,96 +1,46 @@
-# <img src="PreySense.Frontend/appicon.svg" alt="PreySense logo" width="42" height="42" align="left"> PreySense
+# PreySense（个人改版）
 
-PreySense is a lightweight Windows control suite for Acer Predator laptops. It replaces Predator Sense with a faster UI, deeper hardware control, and a bundled kernel driver for CPU/GPU power tuning.
+本仓库是 [hammadzaigham/PreySense](https://github.com/hammadzaigham/PreySense) 的个人改版，主要面向中文使用环境，并对模式键、灯效和启动行为做了调整。
 
-Verified on **Acer Predator Helios Neo 16S (`PHN16S-71`)**. Other Predator models may work.
+- **基于上游版本**：hammadzaigham/PreySense **v3.1.0**
+- **当前版本**：v3.1.8
+- 上游后续版本新增的模块（v3.2.0 起的游戏启动器、v3.3.0 起的真·风扇控制、硬件诊断等）**未跟进**
 
-<p align="center">
-  <img src="pics/Dashboard-v2.png" alt="PreySense dashboard" width="440">
-</p>
+## 相比原作者项目的改动
 
-## Features
+### 界面本地化
 
-### Performance modes
-Quiet, Eco, Balanced, Performance, and Turbo with one-click switching. Source profiles can differ for AC and battery. The Predator key (beside Num Lock) shows or hides the app; hold it and press 1-5 to jump modes. The chassis Mode / Turbo key still cycles modes.
+- 新增中文界面：自建文案表（UiText 系列）配合 LocalizationService 驱动，覆盖灯效、风扇、键盘、游戏等窗口与对话框
+- 上游在 v3.1.0 时没有多语言资源，官方中文是 v3.2.0 之后才加入的，因此本改版自行实现
 
-### Hardware tuning
-Per-mode CPU and GPU power through the bundled **PreySenseDriver**:
-- CPU PL1, PL2, Tau, and CPU Boost
-- GPU Delta, Dynamic Boost, and platform power offset
-- Optional global PROCHOT offset
-- Factory calibration stored in `preysense.json`, with Reset to captured defaults
-- Apply for a live test, Save to persist; saved profiles follow mode changes, startup, and resume once factory defaults are ready
+### 性能模式与模式键
 
-### GPU and display
-- GPU modes: Auto, Hybrid, Advanced Optimus, and dGPU Only
-- Refresh rate control, Auto refresh rate to 60Hz on battery.
+- 主页模式磁贴只显示当前供电方式实际支持的选项
+- 模式键只循环当前供电方式支持的模式
+- 使用电池时只在 Balanced / Eco 之间循环，与 Predator Sense 一致
+- 修复机箱模式键循环错位，灯效名称对齐官方 Predator Sense
+- 检测到 Predator Sense 正在运行时，模式键自动让位，不与其抢切换
 
-### Fans
-Per-mode Auto, Max, or Custom EC-style stages for Eco, Quiet, Balanced, Performance, and Turbo. CPU/GPU graphs set separate temps and duties; both fans run at the higher duty, with a shared 0–5 s stage delay. Fans keep running while the app is in the tray.
+### 灯效
 
-### Lighting
-Automatically detected RGB devices, including supported per-key keyboards, four-zone keyboards, light bars, logos, and mode/turbo keys. The themed keyboard editor supports click, Ctrl-click, Shift-click, and drag selection; color changes apply automatically. Existing four-zone effects and logo sync remain available. See [lighting support](docs/lighting_devices.md) for compatibility and verification limits.
+- 新增「屏幕模拟」软件灯效，模仿 Predator Sense 的 Pulsar 屏幕模式
+- 实现方式为 DesktopScreenSampler 周期性采样桌面分带颜色，由 CustomLightingEffectsEngine 逐帧写入键盘
 
-### Overlay
-Always-on-top telemetry with selectable CPU/GPU metrics, optional graphs, FPS, GPU Clock, CPU Active Clock, and CPU Effective Clock, and CPU VID when the driver can read it.
+### 启动与更新
 
-### Battery and system
-- Charge limit (80% or 100%).
-- Run on Windows startup, light/dark theme
-- Languages: English, Simplified Chinese, Hindi, Spanish, French, Turkish
+- 登录自启动任务增加 10 秒延迟，等 Explorer 就绪后再注册托盘图标（修复开机后程序看似未启动的问题）
+- 移除启动时对上游 releases 的版本检查，不再弹出原作者的更新提示
+- 移动程序目录后首次手动启动，会用新路径自动重建计划任务
 
-## Screenshots
+### 已从上游同步的修复（v3.1.8）
 
-| Lighting | Tuning |
-| :---: | :---: |
-| <img src="pics/Lighting.png" alt="Keyboard and logo lighting" width="420"> | <img src="pics/Power-Limits.png" alt="CPU and GPU power tuning" width="420"> |
+- 键盘灯效写入后重新下发空闲超时，避免 Mode 键或 Cover 灯效写入重置 EC 熄灭计时（上游 268efc4）
+- 支持 Arrow Lake HX 主机桥 7D2D / 7D2F，并按 128 KiB 窗口的地址位解码 MCHBAR，修复该类 CPU 无法定位功耗寄存器的问题（上游 v3.1.1）
+- 托盘提示显示当前版本号（上游 9a23e8a）
 
-| Settings | Overlay editor |
-| :---: | :---: |
-| <img src="pics/Platform-Settings.png" alt="Platform settings" width="420"> | <img src="pics/Metrics.png" alt="Overlay metrics configuration" width="420"> |
+## 说明
 
-<p align="center">
-  <img src="pics/Overlay.png" alt="Hardware telemetry overlay" width="550">
-</p>
-
-## Requirements
-
-- Windows 10 or 11 x64
-- Acer Predator laptop
-- [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/10.0)
-- Administrator privileges
-
-## Install
-
-1. Uninstall any previous PreySense version (required when upgrading from v2).
-2. Download the latest `PreySense.exe` from [Releases](https://github.com/hammadzaigham/PreySense/releases).
-3. Run as administrator. Close official Predator Sense if it is running.
-4. Closing the window hides to the tray; use **Quit** to exit.
-
-Run on Startup is off when no scheduled task exists. It reflects this install’s enabled logon task (current-user principal, any interactive logon), not a JSON default. Existing enabled tasks are checked against the running executable and current launch settings; missing tasks and disabled tasks/triggers stay off until you enable startup. Logon launches minimized at HighestAvailable, without a delay, idle/network requirements, battery restrictions, or a runtime limit. Keep the executable in a permanent local folder. Registration failures are written to `debug.log`.
-
-## Quick start for tuning
-
-1. Open **Tuning**. Controls become available once factory defaults are ready; section options are in **Settings → Tuning Settings**.
-2. Choose a mode, set CPU/GPU values, then **Apply** or **Save**.
-3. Switch modes as usual; saved profiles follow automatically.
-
-Details: [driver tuning](docs/driver_tuning.md) · [v3.0.6](docs/releases/v3.0.6.md) · [v3.0.5](docs/releases/v3.0.5.md) · [v3.0.4](docs/releases/v3.0.4.md) · [v3.0.3](docs/releases/v3.0.3.md) · [v3.0.2](docs/releases/v3.0.2.md) · [v3.0.1](docs/releases/v3.0.1.md) · [v3.0.0](docs/releases/v3.0.0.md)
-
-## Build
-
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .github\publish.ps1
-```
-
-Output: `dist\PreySense.exe`
-
-## License
-
-See [LICENSE](LICENSE).
-
-### Appearance
-
-Settings → Theme offers Dark, Light, and Glass. Glass uses the Windows 11 Desktop Acrylic backdrop with translucent controls and applies immediately to open windows. Windows 11 build 22621 or later is required for the native backdrop; older Windows versions keep a readable solid dark surface. Dropdown popups share the control material tint. The choice is saved in `General.Theme`; existing settings without that field retain their `LightTheme` preference.
+- 版本号沿用本改版自己的序列（v3.1.x），与上游同号版本不是同一份代码
+- 上游把风扇曲线的升速延迟改为立即响应 + 3℃ 回差，会让本改版的延时设置失效，因此未采纳
+- 上游依赖新模块的修复（GPU 功耗运行时、原生 EC 风扇表、配置合并写入等）在本改版中没有对应代码，未移植
+- 其余功能说明与构建方式请参考原作者项目
