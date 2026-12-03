@@ -179,10 +179,11 @@ namespace PreySense.Tests
             string root = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
             string xaml = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "PreySense.Frontend", "Views", "KeyboardWindow.xaml"));
 
-            // Mode dropdown contains Static, Dynamic, Software
+            // Mode dropdown contains Follow mode, Static, Dynamic, Software lighting
+            Assert.Contains("Content=\"Follow mode\"", xaml);
             Assert.Contains("Content=\"Static\"", xaml);
             Assert.Contains("Content=\"Dynamic\"", xaml);
-            Assert.Contains("Content=\"Software\"", xaml);
+            Assert.Contains("Content=\"Software lighting\"", xaml);
 
             // Separate dynamic and animation panels exist
             Assert.Contains("x:Name=\"PanelDynamicControls\"", xaml);

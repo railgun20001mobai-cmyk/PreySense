@@ -145,9 +145,15 @@ public class LocalizationTests
             Assert.AreEqual("关闭", LocalizationService.Translate("Off"));
             Assert.AreEqual("无", LocalizationService.Translate("None"));
             Assert.AreEqual("PreySense • 灯光", LocalizationService.Translate("PreySense • Lighting"));
-            Assert.AreEqual(" • 硬件显示切换", LocalizationService.Translate(" • Hardware Display MUX"));
+            Assert.AreEqual(" • 硬件 MUX 切换", LocalizationService.Translate(" • Hardware Display MUX"));
             Assert.AreEqual("正在读取节能…", LocalizationService.Format("Reading {0}...", LocalizationService.Translate("Eco")));
             Assert.AreEqual(1, LocalizationService.LanguageIndex);
+
+            // The lighting-mode dropdown must read as lighting modes, not bare words.
+            Assert.AreEqual("跟随模式", LocalizationService.Translate("Follow mode"));
+            Assert.AreEqual("静态", LocalizationService.Translate("Static"));
+            Assert.AreEqual("动态", LocalizationService.Translate("Dynamic"));
+            Assert.AreEqual("软件灯效", LocalizationService.Translate("Software lighting"));
 
             LocalizationService.SetLanguage("hi-IN", persist: false);
             Assert.AreEqual("बाहर निकलें", LocalizationService.Translate("Quit"));

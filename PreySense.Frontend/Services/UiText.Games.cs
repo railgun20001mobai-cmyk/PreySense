@@ -9,7 +9,7 @@ internal static partial class UiText
         AddLightingModes();
         AddLightingDevices();
         Add(Chinese, "游戏", "游戏模式", "添加游戏", "移除", "电源配置", "选择游戏可执行文件",
-            "为每款游戏选择已保存的电源配置。游戏获得焦点时应用，退出时恢复。");
+            "为每款游戏指定一份电源配置：游戏切到前台时应用，退出后恢复原配置。");
         Add(Hindi, "गेम", "गेम मोड", "गेम जोड़ें", "हटाएँ", "पावर प्रोफ़ाइल", "गेम की निष्पादन योग्य फ़ाइल चुनें",
             "हर गेम के लिए सहेजी गई पावर प्रोफ़ाइल चुनें। गेम पर फ़ोकस होने पर लागू होगी और बंद होने पर पिछली प्रोफ़ाइल लौटेगी।");
         Add(Spanish, "Juegos", "Modo de juego", "Añadir juego", "Eliminar", "Perfil de energía", "Seleccionar el ejecutable del juego",
@@ -24,30 +24,22 @@ internal static partial class UiText
         French["Enable CPU Boost Tuning"] = "Activer le réglage CPU Boost";
         Turkish["Enable CPU Boost Tuning"] = "CPU Boost ayarını etkinleştir";
 
-        // Shown under the mode tiles while Predator Sense owns the mode key.
-        AddAll("Predator Sense is running: it keeps its own mode and takes over the mode key. Exit it so PreySense can control both.",
-            "Predator Sense 正在运行：它会缓存自己的模式并接管模式键。退出它后由 PreySense 统一控制。",
-            "Predator Sense चल रहा है: यह अपना मोड याद रखता है और मोड कुंजी संभालता है। दोनों को PreySense से नियंत्रित करने के लिए इसे बंद करें।",
-            "Predator Sense está en ejecución: conserva su propio modo y controla la tecla de modo. Ciérralo para que PreySense controle ambos.",
-            "Predator Sense est en cours d’exécution : il conserve son propre mode et gère la touche de mode. Fermez-le pour que PreySense contrôle les deux.",
-            "Predator Sense çalışıyor: kendi modunu saklar ve mod tuşunu yönetir. PreySense'in ikisini de denetlemesi için kapatın.");
-
         // Game profile validation results are shown in the Games window status line.
         AddAll("Invalid power mode.",
             "电源模式无效。", "अमान्य पावर मोड।", "Modo de energía no válido.", "Mode d’alimentation non valide.", "Geçersiz güç modu.");
         AddAll("Tuning is unavailable until factory defaults are ready.",
-            "出厂默认值就绪前无法使用调校。", "फ़ैक्टरी डिफ़ॉल्ट तैयार होने तक ट्यूनिंग उपलब्ध नहीं है।",
+            "出厂默认值准备完成前，调校功能不可用。", "फ़ैक्टरी डिफ़ॉल्ट तैयार होने तक ट्यूनिंग उपलब्ध नहीं है।",
             "El ajuste no está disponible hasta que los valores de fábrica estén listos.",
             "Le réglage n’est pas disponible tant que les valeurs d’usine ne sont pas prêtes.",
             "Fabrika ayarları hazır olana kadar ayar kullanılamaz.");
         AddAll("CPU limits are out of range.",
-            "CPU 限制超出范围。", "CPU सीमाएँ सीमा से बाहर हैं।", "Los límites de CPU están fuera de rango.",
+            "CPU 功耗限制超出范围。", "CPU सीमाएँ सीमा से बाहर हैं।", "Los límites de CPU están fuera de rango.",
             "Les limites du CPU sont hors plage.", "CPU sınırları aralık dışında.");
         AddAll("Choose a CPU boost option.",
             "请选择一个 CPU 睿频选项。", "CPU बूस्ट विकल्प चुनें।", "Elige una opción de CPU Boost.",
             "Choisissez une option CPU Boost.", "Bir CPU Boost seçeneği seçin.");
         AddAll("GPU offsets are outside the supported Acer profile range or step.",
-            "GPU 偏移超出 Acer 配置支持的范围或步进。", "GPU ऑफ़सेट समर्थित Acer प्रोफ़ाइल सीमा या स्टेप से बाहर हैं।",
+            "GPU 偏移超出 Acer 配置支持的范围或步长。", "GPU ऑफ़सेट समर्थित Acer प्रोफ़ाइल सीमा या स्टेप से बाहर हैं।",
             "Los desplazamientos de GPU están fuera del rango o paso del perfil Acer compatible.",
             "Les décalages GPU sont hors de la plage ou du pas du profil Acer pris en charge.",
             "GPU ofsetleri desteklenen Acer profil aralığının veya adımının dışında.");
@@ -57,7 +49,7 @@ internal static partial class UiText
             "La table des profils GPU est introuvable sur ce portable.",
             "Bu dizüstünde GPU profil tablosu bulunamadı.");
         AddAll("Enter supported GPU offsets.",
-            "请输入受支持的 GPU 偏移。", "समर्थित GPU ऑफ़सेट दर्ज करें।", "Introduce desplazamientos de GPU compatibles.",
+            "请输入支持的 GPU 偏移。", "समर्थित GPU ऑफ़सेट दर्ज करें।", "Introduce desplazamientos de GPU compatibles.",
             "Saisissez des décalages GPU pris en charge.", "Desteklenen GPU ofsetlerini girin.");
         AddAll("The saved CPU profile cannot be restored.",
             "已保存的 CPU 配置无法恢复。", "सहेजी गई CPU प्रोफ़ाइल पुनर्स्थापित नहीं की जा सकती।",

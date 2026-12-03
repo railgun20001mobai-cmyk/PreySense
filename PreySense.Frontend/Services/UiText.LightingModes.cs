@@ -33,6 +33,9 @@ internal static partial class UiText
         AddAll("ROWWAVE", "行波", "पंक्ति तरंग", "Onda por filas", "Vague par rangées", "Sıra dalgası");
         AddAll("Light Show", "灯光秀", "लाइट शो", "Espectáculo de luz", "Spectacle lumineux", "Işık gösterisi");
         AddAll("Custom colors", "自定义颜色", "कस्टम रंग", "Colores personalizados", "Couleurs personnalisées", "Özel renkler");
+        // The lighting-mode dropdown: the hardware names above plus these two software-side entries.
+        AddAll("Follow mode", "跟随模式", "मोड का पालन", "Seguir modo", "Suivre le mode", "Modu izle");
+        AddAll("Software lighting", "软件灯效", "सॉफ़्टवेयर लाइटिंग", "Iluminación por software", "Éclairage logiciel", "Yazılım aydınlatması");
         // Acer HID keyboards expose these three effects on top of the shared list.
         AddAll("Screen Mimic", "屏幕模仿", "स्क्रीन सिंक", "Imitación de pantalla", "Imitation d’écran", "Ekran taklidi");
         AddAll("Shifting", "流动", "बदलता हुआ", "Desplazamiento", "Décalage", "Kayma");

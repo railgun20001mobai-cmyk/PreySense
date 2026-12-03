@@ -29,11 +29,13 @@ public class MainWindowModeTileTests
     }
 
     [TestMethod]
-    public void MainWindow_WarnsWhilePredatorSenseOwnsTheModeKey()
+    public void MainWindow_KeepsOemDetectionOutOfTheUserInterface()
     {
         string root = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
         string xaml = System.IO.File.ReadAllText(System.IO.Path.Combine(root, "PreySense.Frontend", "MainWindow.xaml"));
-        Assert.Contains("Binding IsOemModeAppRunning", xaml);
+        // Which process owns the mode key is an implementation detail; it must not be surfaced as UI text.
+        Assert.DoesNotContain("IsOemModeAppRunning", xaml);
+        Assert.DoesNotContain("Predator Sense is running", xaml);
     }
 
     [TestMethod]

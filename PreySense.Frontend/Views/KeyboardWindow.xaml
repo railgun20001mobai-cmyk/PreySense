@@ -186,10 +186,10 @@
 
                             <ComboBox Grid.Column="1" x:Name="ComboLightingMode" SelectedIndex="0" Width="210" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="{DynamicResource FontSizeControl}"
                                       SelectionChanged="ComboLightingMode_SelectionChanged">
-                                <ComboBoxItem Content="Mode"/>
+                                <ComboBoxItem Content="Follow mode"/>
                                 <ComboBoxItem Content="Static"/>
                                 <ComboBoxItem Content="Dynamic"/>
-                                <ComboBoxItem Content="Software"/>
+                                <ComboBoxItem Content="Software lighting"/>
                             </ComboBox>
                         </Grid>
                     </Border>
@@ -250,7 +250,7 @@
                                           HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="{DynamicResource FontSizeControl}"
                                           SelectionChanged="ComboPresetStatic_SelectionChanged">
                                     <ComboBoxItem Content="Custom" Tag="Custom"/>
-                                    <ComboBoxItem Content="Mode" Tag="Mode"/>
+                                    <ComboBoxItem Content="Follow mode" Tag="Mode"/>
                                     <ComboBoxItem Content="Predator" Tag="Predator"/>
                                     <ComboBoxItem Content="Cyberpunk" Tag="Cyberpunk"/>
                                     <ComboBoxItem Content="Fire &amp; Ice" Tag="FireIce"/>
@@ -442,7 +442,7 @@
 
                             <ComboBox Grid.Column="1" x:Name="ComboCoverMode" Width="210" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="{DynamicResource FontSizeControl}"
                                       SelectionChanged="ComboCoverMode_SelectionChanged">
-                                <ComboBoxItem Content="Mode" Tag="4"/>
+                                <ComboBoxItem Content="Follow mode" Tag="4"/>
                                 <ComboBoxItem Content="Static" Tag="1"/>
                                 <ComboBoxItem Content="Breathing" Tag="2"/>
                                 <ComboBoxItem Content="Neon" Tag="3"/>
