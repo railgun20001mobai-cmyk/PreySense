@@ -85,6 +85,14 @@ namespace PreySense.Core.Configuration
 
         /// <summary>Whether hardware tuning controls are enabled.</summary>
         public bool HardwareTuningEnabled { get; set; } = false;
+
+        /// <summary>
+        /// Whether a mode switch also moves the Windows power mode (the power overlay).
+        /// Off by default: the Balanced overlay enables aggressive power saving that starves
+        /// the audio path on some platforms (audible stutter and crackle), and the OEM app
+        /// leaves the Windows setting to the user as well.
+        /// </summary>
+        public bool SyncWindowsPowerOverlay { get; set; } = false;
     }
 
     public sealed class DisplayConfig

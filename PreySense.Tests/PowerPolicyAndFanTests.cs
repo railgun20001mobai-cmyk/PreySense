@@ -30,6 +30,34 @@ namespace PreySense.Tests
         }
 
         [TestMethod]
+        public void WindowsPowerOverlaySync_IsOptInByDefault()
+        {
+            // Moving the Windows power mode must be opt-in: the Balanced overlay re-enables the
+            // aggressive power saving that starves the audio path (stutter plus crackle).
+            Assert.IsFalse(new PreySense.Core.Configuration.GeneralConfig().SyncWindowsPowerOverlay);
+        }
+
+        [TestMethod]
+        public void SetPowerMode_MovesTheWindowsPowerModeOnlyWhenEnabled()
+        {
+            string source = File.ReadAllText(Path.Combine(GetSolutionRoot(), "PreySense.Core", "Hardware", "WmiController.cs"));
+            Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(
+                source,
+                @"if \(IsWindowsPowerOverlaySyncEnabled\(\)\)\s*\r?\n\s*SyncWindowsPowerMode\(mode\);"),
+                "SetPowerMode must gate the power overlay behind the opt-in switch.");
+            Assert.IsTrue(source.Contains("result != 0") && source.Contains("PowerSetActiveOverlayScheme"),
+                "A rejected overlay call must be logged instead of failing silently.");
+        }
+
+        [TestMethod]
+        public void SettingsWindow_ExposesTheWindowsPowerModeSyncSwitch()
+        {
+            string xaml = File.ReadAllText(Path.Combine(GetSolutionRoot(), "PreySense.Frontend", "Views", "SettingsWindow.xaml"));
+            Assert.Contains("SyncWindowsPowerOverlay", xaml);
+            Assert.Contains("Sync Windows Power Mode", xaml);
+        }
+
+        [TestMethod]
         public void ProfileManager_UsesQuietNameAndDropsOverlayValues()
         {
             Assert.AreEqual("Quiet", ProfileManager.ModeToProfileName(0x00));

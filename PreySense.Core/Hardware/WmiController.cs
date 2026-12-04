@@ -500,7 +500,8 @@ namespace PreySense.Helpers
                 if (IsKnownOperatingMode(mode))
                     _lastKnownPowerMode = mode;
             }
-            SyncWindowsPowerMode(mode);
+            if (IsWindowsPowerOverlaySyncEnabled())
+                SyncWindowsPowerMode(mode);
             if (TryGetPowerProfileWmi(out byte postMode) && postMode == mode)
                 AppLogger.Log($"[SetPowerMode-Diag] SUCCESS via WMI verified: mode=0x{mode:X2}");
             else
@@ -566,11 +567,30 @@ namespace PreySense.Helpers
                     2 => OVERLAY_PERFORMANCE,
                     _ => OVERLAY_BALANCED
                 };
-                PowerSetActiveOverlayScheme(overlay);
+                uint result = PowerSetActiveOverlayScheme(overlay);
+                if (result != 0)
+                    AppLogger.Error($"ApplyOverlayScheme failed: overlay {overlay} rejected with 0x{result:X8}.");
             }
             catch (Exception ex)
             {
                 AppLogger.Log($"ApplyOverlayScheme failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// The Windows power overlay is the aggressive half of a mode switch: the Balanced
+        /// overlay re-enables EcoQoS and deep package idle states, which is what makes audio
+        /// stutter on some platforms. Only move it when the user asked for it.
+        /// </summary>
+        private static bool IsWindowsPowerOverlaySyncEnabled()
+        {
+            try
+            {
+                return PreySense.Core.Configuration.ConfigurationService.Instance.GetCurrent().General.SyncWindowsPowerOverlay;
+            }
+            catch
+            {
+                return false;
             }
         }
 

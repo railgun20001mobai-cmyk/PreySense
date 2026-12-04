@@ -110,6 +110,23 @@ namespace PreySense.Frontend.ViewModels
                 SaveLightingSettings();
         }
 
+        /// <summary>
+        /// Whether a mode switch also moves the Windows power mode (power overlay). Kept off by
+        /// default because the Balanced overlay re-enables the aggressive power saving that
+        /// makes audio stutter on this platform; the OEM app does not touch it either.
+        /// </summary>
+        public bool SyncWindowsPowerOverlay
+        {
+            get => PreySense.Core.Configuration.ConfigurationService.Instance.GetCurrent().General.SyncWindowsPowerOverlay;
+            set
+            {
+                if (value == SyncWindowsPowerOverlay) return;
+                PreySense.Core.Configuration.ConfigurationService.Instance.Update(
+                    cfg => cfg.General.SyncWindowsPowerOverlay = value);
+                OnPropertyChanged();
+            }
+        }
+
 
         private async Task InitializeSessionAsync()
         {

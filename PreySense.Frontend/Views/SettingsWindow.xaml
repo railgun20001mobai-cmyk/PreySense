@@ -125,6 +125,9 @@
                                                          ItemsSource="{Binding SourceProfileNames}"
                                                          SelectedIndex="{Binding AcPowerModeIndex, Mode=TwoWay}"
                                                          DropdownWidth="160"/>
+
+                            <controls:SettingSwitchRow Title="Sync Windows Power Mode"
+                                                      IsChecked="{Binding SyncWindowsPowerOverlay, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                         </StackPanel>
                     </Border>
                     
