@@ -49,6 +49,17 @@ impl PowerMode {
     pub const fn requires_ac(self) -> bool {
         matches!(self, Self::Performance | Self::Turbo)
     }
+
+    /// Predator Sense / Nitro Sense only expose these modes per power source:
+    /// AC keeps Quiet, Balanced, Performance and Turbo (Eco is battery-only);
+    /// battery keeps only Balanced and Eco. `Unknown` keeps every mode.
+    pub const fn allowed_on(self, source: PowerSourceKind) -> bool {
+        match source {
+            PowerSourceKind::Ac => !matches!(self, Self::Eco),
+            PowerSourceKind::Battery => matches!(self, Self::Balanced | Self::Eco),
+            PowerSourceKind::Unknown => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]

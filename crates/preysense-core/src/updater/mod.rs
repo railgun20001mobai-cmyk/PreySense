@@ -20,8 +20,8 @@ use serde_json::Value;
 
 pub const MIN_EXECUTABLE_BYTES: u64 = 4096;
 pub const LATEST_RELEASE_API: &str =
-    "https://api.github.com/repos/hammadzaigham/PreySense/releases/latest";
-pub const RELEASES_URL: &str = "https://github.com/hammadzaigham/PreySense/releases";
+    "https://api.github.com/repos/railgun20001mobai-cmyk/PreySense/releases/latest";
+pub const RELEASES_URL: &str = "https://github.com/railgun20001mobai-cmyk/PreySense/releases";
 pub const FAILED_CHECK_RETRY_DELAY_SECS: u64 = 15 * 60;
 pub const PROGRESS_REPORT_INTERVAL_MS: u64 = 100;
 /// Launch error that leaves a verified package ready to install (Win32 error 1223).
@@ -451,7 +451,10 @@ pub fn select_compatible_asset(
         let Some(name) = asset.get("name").and_then(Value::as_str) else {
             continue;
         };
-        if !name.eq_ignore_ascii_case("PreySense.exe") {
+        let lower = name.to_ascii_lowercase();
+        let is_release_exe = lower == "preysense.exe"
+            || (lower.starts_with("preysense-v") && lower.ends_with(".exe"));
+        if !is_release_exe {
             continue;
         }
         let Some(url) = asset

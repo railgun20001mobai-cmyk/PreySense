@@ -560,7 +560,9 @@ impl AppRuntimeCore {
                     None | Some(preysense_config::schema::WindowsPowerMode::Unchanged)
                 );
             let _ = mode_applies_windows;
-            if skip_restore {
+            let sync_windows =
+                self.store.read(|cfg| cfg.general.sync_windows_power_overlay);
+            if skip_restore || !sync_windows {
                 self.game_windows_pending = false;
                 self.session_applied.windows = next.windows;
             } else {
@@ -789,13 +791,12 @@ impl AppRuntimeCore {
         let Some(mode) = power_mode_from_u8(base.power_mode) else {
             return false;
         };
-        let mode =
-            if mode.requires_ac() && self.live_mode_power_source() == PowerSourceKind::Battery {
-                self.store
-                    .read(|cfg| battery_mode_from_u8(cfg.session.battery_power_mode))
-            } else {
-                mode
-            };
+        let source = self.live_mode_power_source();
+        let mode = preysense_core::cpu::profile_manager::resolve_fallback_mode(
+            mode,
+            &self.supported_modes,
+            source,
+        );
         self.transition_game_settings(mode, Overrides::default(), base, Transition::Restore)
     }
 
@@ -840,15 +841,14 @@ impl AppRuntimeCore {
         if let Some(base) = baseline.as_ref()
             && let Some(raw_mode) = power_mode_from_u8(base.power_mode)
         {
-            let mode = if raw_mode.requires_ac()
-                && self.live_mode_power_source() == PowerSourceKind::Battery
+            let mode = preysense_core::cpu::profile_manager::resolve_fallback_mode(
+                raw_mode,
+                &self.supported_modes,
+                self.live_mode_power_source(),
+            );
+            if !self.simulate_mode
+                && self.store.read(|cfg| cfg.general.sync_windows_power_overlay)
             {
-                self.store
-                    .read(|cfg| battery_mode_from_u8(cfg.session.battery_power_mode))
-            } else {
-                raw_mode
-            };
-            if !self.simulate_mode {
                 let saved_windows = self.store.read(|cfg| {
                     let t = &cfg.profiles.mode(mode_config_key(mode)).tuning;
                     t.apply_windows_power_mode

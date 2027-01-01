@@ -6,6 +6,9 @@ use std::path::Path;
 pub const TASK_NAME: &str = "PreySense";
 pub const EXPECTED_EXECUTABLE_NAME: &str = "PreySense.exe";
 pub const TASK_NAMESPACE: &str = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+/// Fork: delay the logon trigger so the firmware/EC and OEM console finish
+/// initializing before PreySense reads the boot mode.
+pub const STARTUP_LOGON_DELAY: &str = "PT10S";
 
 pub fn escape_xml(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -378,7 +381,7 @@ pub fn matches_task_xml(
             .is_none()
         && trigger
             .and_then(|t| t.child("Delay", TASK_NAMESPACE))
-            .is_none()
+            .is_some_and(|n| n.text.trim() == STARTUP_LOGON_DELAY)
         && exec
             .and_then(|e| e.child("Arguments", TASK_NAMESPACE))
             .is_some_and(|n| n.text.trim() == "--minimized")
@@ -429,6 +432,7 @@ pub fn build_logon_task_xml(exe_path: &str, user_id: &str) -> String {
   <Triggers>
     <LogonTrigger>
       <Enabled>true</Enabled>
+      <Delay>PT10S</Delay>
     </LogonTrigger>
   </Triggers>
   <Actions Context="Author">

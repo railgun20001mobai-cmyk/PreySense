@@ -3463,7 +3463,8 @@ fn display_internal_ambiguity_adapter_unverified_rollback_battery_and_cycle_prob
     assert!(batt_state.lock().unwrap().commands.is_empty());
 
     // 4. notify_power_source(Battery) reads live Turbo mode on already-open WMI session,
-    //    and CyclePowerMode probes 0x000A mask (skipping unsupported Eco).
+    //    and falls back to Balanced (the only battery mode available in the mask).
+    //    CyclePowerMode on AC still advances Balanced -> Performance.
     let mut wmi_no_eco = FakeWmi::new(PowerMode::Turbo);
     wmi_no_eco.supported_mask = 0x33; // Quiet (0), Balanced (1), Performance (4), Turbo (5); NO Eco (6)
     let mut sub_cycle = RuntimeSubsystems::with_providers(
@@ -3477,7 +3478,7 @@ fn display_internal_ambiguity_adapter_unverified_rollback_battery_and_cycle_prob
     let mut rt_cycle = make_runtime(make_phn16s71_config(clock), sub_cycle);
     assert_eq!(
         rt_cycle.notify_power_source(PowerSourceKind::Battery),
-        Some(PowerMode::Quiet)
+        Some(PowerMode::Balanced)
     );
     let cycled = rt_cycle.handle_command(env(1, None, HardwareCommand::CyclePowerMode));
     assert_eq!(cycled.outcome, CommandOutcome::Applied);

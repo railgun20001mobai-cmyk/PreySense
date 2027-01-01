@@ -77,6 +77,7 @@ pub enum ViewAction {
     SetUpdateCheckFrequency(UpdateCheckFrequency),
     SetBatteryChargeLimit(bool),
     SetLcdOverdrive(bool),
+    SetSyncWindowsPowerOverlay(bool),
     SetUsbChargingCutoff(u8),
     SetAcDefaultMode(PowerMode),
     SetBatteryDefaultMode(PowerMode),

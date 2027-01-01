@@ -34,16 +34,14 @@ pub fn parse_supported_profiles_mask(mask: u8) -> Vec<PowerMode> {
 }
 
 /// True when `mode` is supported by firmware AND available on `power_source`.
-/// Performance (`0x04`) and Turbo (`0x05`) require AC power.
+/// Matches Predator Sense: AC offers Quiet/Balanced/Performance/Turbo (Eco is
+/// battery-only); battery offers only Balanced/Eco.
 pub fn is_mode_available_for_power_source(
     mode: PowerMode,
     power_source: PowerSourceKind,
     supported_modes: &[PowerMode],
 ) -> bool {
-    if !supported_modes.contains(&mode) {
-        return false;
-    }
-    !(power_source == PowerSourceKind::Battery && mode.requires_ac())
+    supported_modes.contains(&mode) && mode.allowed_on(power_source)
 }
 
 /// Filters firmware-supported modes to those currently available on `power_source`,
@@ -142,23 +140,21 @@ pub fn resolve_fallback_mode(
                 .unwrap_or(PowerMode::Balanced)
         };
     }
-    if power_source == PowerSourceKind::Battery {
-        if available.contains(&PowerMode::Eco) {
-            return PowerMode::Eco;
-        }
-        if available.contains(&PowerMode::Quiet) {
-            return PowerMode::Quiet;
-        }
-    }
-    if available.contains(&PowerMode::Balanced) {
-        PowerMode::Balanced
-    } else if available.contains(&PowerMode::Quiet) {
-        PowerMode::Quiet
-    } else if available.contains(&PowerMode::Eco) {
-        PowerMode::Eco
-    } else {
-        available[0]
-    }
+    let preferred: &[PowerMode] = match power_source {
+        PowerSourceKind::Battery => &[PowerMode::Eco, PowerMode::Balanced],
+        PowerSourceKind::Ac => &[
+            PowerMode::Balanced,
+            PowerMode::Quiet,
+            PowerMode::Performance,
+            PowerMode::Turbo,
+        ],
+        PowerSourceKind::Unknown => &[PowerMode::Balanced, PowerMode::Quiet, PowerMode::Eco],
+    };
+    preferred
+        .iter()
+        .copied()
+        .find(|m| available.contains(m))
+        .unwrap_or(available[0])
 }
 
 pub const fn mode_to_profile_name(mode: PowerMode) -> &'static str {
@@ -385,11 +381,16 @@ mod tests {
 
         assert_eq!(
             get_available_modes(&all, PowerSourceKind::Ac),
-            PowerMode::ALL
+            vec![
+                PowerMode::Quiet,
+                PowerMode::Balanced,
+                PowerMode::Performance,
+                PowerMode::Turbo
+            ]
         );
         assert_eq!(
             get_available_modes(&all, PowerSourceKind::Battery),
-            vec![PowerMode::Eco, PowerMode::Quiet, PowerMode::Balanced]
+            vec![PowerMode::Eco, PowerMode::Balanced]
         );
 
         let three_mode = vec![
@@ -399,15 +400,21 @@ mod tests {
         ];
         assert_eq!(
             get_available_modes(&three_mode, PowerSourceKind::Battery),
-            vec![PowerMode::Quiet, PowerMode::Balanced]
+            vec![PowerMode::Balanced]
         );
     }
 
     #[test]
     fn cycling_toggle_and_battery_fallback() {
-        let ac = PowerMode::ALL;
-        assert_eq!(cycle_mode(PowerMode::Eco, &ac), PowerMode::Quiet);
-        assert_eq!(cycle_mode(PowerMode::Turbo, &ac), PowerMode::Eco);
+        let ac = get_available_modes(&PowerMode::ALL, PowerSourceKind::Ac);
+        assert_eq!(cycle_mode(PowerMode::Quiet, &ac), PowerMode::Balanced);
+        assert_eq!(cycle_mode(PowerMode::Balanced, &ac), PowerMode::Performance);
+        assert_eq!(cycle_mode(PowerMode::Turbo, &ac), PowerMode::Quiet);
+
+        let battery = get_available_modes(&PowerMode::ALL, PowerSourceKind::Battery);
+        assert_eq!(cycle_mode(PowerMode::Balanced, &battery), PowerMode::Eco);
+        assert_eq!(cycle_mode(PowerMode::Eco, &battery), PowerMode::Balanced);
+        assert_eq!(cycle_mode(PowerMode::Quiet, &battery), PowerMode::Balanced);
 
         let mut prev = None;
         assert_eq!(
@@ -432,8 +439,12 @@ mod tests {
         assert_eq!(prev, None);
 
         assert_eq!(
-            resolve_fallback_mode(PowerMode::Turbo, &ac, PowerSourceKind::Battery),
+            resolve_fallback_mode(PowerMode::Turbo, &PowerMode::ALL, PowerSourceKind::Battery),
             PowerMode::Eco
+        );
+        assert_eq!(
+            resolve_fallback_mode(PowerMode::Eco, &PowerMode::ALL, PowerSourceKind::Ac),
+            PowerMode::Balanced
         );
         assert_eq!(
             resolve_fallback_mode(
@@ -445,7 +456,7 @@ mod tests {
                 ],
                 PowerSourceKind::Battery
             ),
-            PowerMode::Quiet
+            PowerMode::Balanced
         );
         assert_eq!(battery_source_profile_mode_or_default(-1), PowerMode::Eco);
     }

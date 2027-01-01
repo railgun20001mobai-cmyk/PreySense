@@ -855,6 +855,11 @@ pub struct GeneralPreferences {
     pub update_check_frequency: UpdateCheckFrequency,
     #[serde(default, skip_serializing_if = "is_false")]
     pub hardware_tuning_enabled: bool,
+    /// Fork setting (default off): synchronize the Windows power mode overlay
+    /// with the Acer performance mode. Off by default because switching the
+    /// overlay while a mode changes can cause audio crackling.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sync_windows_power_overlay: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub debug_logging: bool,
     #[serde(default, skip_serializing_if = "SparseField::is_absent")]
@@ -883,6 +888,7 @@ impl Default for GeneralPreferences {
             mode_key_behavior: ModeKeyBehaviorConfig::Cycle,
             update_check_frequency: UpdateCheckFrequency::Daily,
             hardware_tuning_enabled: false,
+            sync_windows_power_overlay: false,
             debug_logging: false,
             last_update_check_utc: SparseField::Absent,
             last_update_check_version: SparseField::Absent,
@@ -905,6 +911,7 @@ impl GeneralPreferences {
             && self.mode_key_behavior == ModeKeyBehaviorConfig::Cycle
             && self.update_check_frequency == UpdateCheckFrequency::Daily
             && !self.hardware_tuning_enabled
+            && !self.sync_windows_power_overlay
             && !self.debug_logging
             && self.last_update_check_utc.is_absent()
             && self.last_update_check_version.is_absent()

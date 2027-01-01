@@ -718,6 +718,9 @@
   <data name="Sync_With_Keyboard" xml:space="preserve">
     <value>कीबोर्ड के साथ सिंक</value>
   </data>
+  <data name="Sync_Windows_Power_Mode" xml:space="preserve">
+    <value>Windows पावर मोड सिंक करें</value>
+  </data>
   <data name="Synthwave" xml:space="preserve">
     <value>सिंथवेव</value>
   </data>

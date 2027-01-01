@@ -372,7 +372,7 @@ fn parse_locale(code: &str) -> Locale {
 
 fn battery_mode_from_u8(raw: u8) -> PowerMode {
     power_mode_from_u8(raw)
-        .filter(|mode| !mode.requires_ac())
+        .filter(|mode| mode.allowed_on(PowerSourceKind::Battery))
         .unwrap_or(PowerMode::Eco)
 }
 
@@ -396,6 +396,7 @@ mod hardware_validation;
 mod lighting_restore;
 mod manual_mode;
 mod mode_tuning;
+mod oem_console;
 mod optimus_guard;
 mod processor_snapshot;
 mod session_restore;
@@ -2094,6 +2095,16 @@ pub struct AppRuntimeCore {
     mode_transition_gen: Arc<std::sync::atomic::AtomicU64>,
     pending_mode_source: PowerSourceKind,
     mode_key_previous_mode: Option<PowerMode>,
+    oem_console_running: bool,
+    oem_console_checked_at: Option<Instant>,
+    oem_detect_at: Option<Instant>,
+    oem_poll_at: Option<Instant>,
+    oem_reconcile_at: Option<Instant>,
+    oem_key_recheck_at: Option<Instant>,
+    oem_key_recheck: Option<(PowerMode, PowerSourceKind)>,
+    oem_read_rx: Option<Receiver<oem_console::OemModeRead>>,
+    #[cfg(test)]
+    oem_test_running: Option<bool>,
     supported_modes: Vec<PowerMode>,
     last_mode_key: Option<(Instant, PowerSourceKind)>,
     deferred_mode_key: Option<PowerSourceKind>,
@@ -2394,6 +2405,16 @@ impl AppRuntimeCore {
             manual_mode_rx: None,
             pending_mode_source: PowerSourceKind::Unknown,
             mode_key_previous_mode: None,
+            oem_console_running: false,
+            oem_console_checked_at: None,
+            oem_detect_at: Some(Instant::now() + oem_console::OEM_CONSOLE_DETECT_INTERVAL),
+            oem_poll_at: None,
+            oem_reconcile_at: None,
+            oem_key_recheck_at: None,
+            oem_key_recheck: None,
+            oem_read_rx: None,
+            #[cfg(test)]
+            oem_test_running: None,
             supported_modes: PowerMode::ALL.to_vec(),
             last_mode_key: None,
             deferred_mode_key: None,
@@ -6449,12 +6470,12 @@ impl AppRuntimeCore {
         );
         let force_fallback = prev_source == PowerSourceKind::Unknown
             && live_source == PowerSourceKind::Battery
-            && self.state.active_mode.requires_ac();
+            && !self.state.active_mode.allowed_on(live_source);
         let mut applied_mode = false;
         if (prev_source != PowerSourceKind::Unknown || force_fallback)
             && target != self.state.active_mode
             && self.supported_modes.contains(&target)
-            && (!target.requires_ac() || live_source == PowerSourceKind::Ac)
+            && target.allowed_on(live_source)
         {
             let outcome =
                 self.send_command(HardwareCommand::SetPowerMode(target), Some("power_mode"));
@@ -6684,7 +6705,7 @@ impl AppRuntimeCore {
 
     fn set_default_mode(&mut self, source: PowerSourceKind, mode: PowerMode) {
         if !self.supported_modes.contains(&mode)
-            || (source == PowerSourceKind::Battery && mode.requires_ac())
+            || (source != PowerSourceKind::Unknown && !mode.allowed_on(source))
         {
             return;
         }
@@ -6697,7 +6718,7 @@ impl AppRuntimeCore {
 
     fn request_manual_mode(&mut self, mode: PowerMode, source: PowerSourceKind) {
         if !self.supported_modes.contains(&mode)
-            || (source == PowerSourceKind::Battery && mode.requires_ac())
+            || (source != PowerSourceKind::Unknown && !mode.allowed_on(source))
         {
             return;
         }
@@ -6784,6 +6805,14 @@ impl AppRuntimeCore {
             .or(self.state.mode_scheduler.in_flight_mode())
             .filter(|_| self.pending_mode_source == source)
             .unwrap_or(self.state.active_mode);
+        // While the OEM console runs it owns the chassis mode key. Yield the key press
+        // and mirror the firmware mode once the EC transition settles.
+        if self.oem_console_should_yield() {
+            self.oem_key_recheck = Some((current, source));
+            self.oem_key_recheck_at =
+                Some(Instant::now() + oem_console::OEM_KEY_RECHECK_DELAY);
+            return;
+        }
         let behavior = self.store.read(|cfg| cfg.general.mode_key_behavior);
         let mut previous = self.mode_key_previous_mode;
         let mode = next_mode_for_behavior(
@@ -9026,6 +9055,7 @@ impl AppRuntimeCore {
             minimize_to_tray_on_close: cfg.general.minimize_to_tray_on_close.unwrap_or(true),
             update_frequency: cfg.general.update_check_frequency,
             update_available: self.state.update_available,
+            sync_windows_power_overlay: cfg.general.sync_windows_power_overlay,
             lcd_overdrive_available: matches!(
                 cfg.display.lcd_overdrive_supported,
                 SparseField::Value(true)
@@ -9621,6 +9651,24 @@ impl AppRuntimeCore {
                     cfg.general.language = code.to_owned();
                 });
                 self.refresh_open_contexts();
+            }
+            ViewAction::SetSyncWindowsPowerOverlay(enabled) => {
+                let _ = self.store.mark_dirty_update(Instant::now(), |cfg| {
+                    cfg.general.sync_windows_power_overlay = enabled;
+                });
+                self.sync_open_window_snapshots(WindowSurfaceId::Settings);
+                if enabled && !self.simulate_mode && !self.shut_down {
+                    // Apply the current mode's saved Windows power selection immediately.
+                    let mode = self.state.active_mode;
+                    let source = self.live_mode_power_source();
+                    let choice = self.store.read(|cfg| {
+                        let t = &cfg.profiles.mode(mode_config_key(mode)).tuning;
+                        t.apply_windows_power_mode
+                            .then_some(t.windows_power_mode.as_option().copied())
+                            .flatten()
+                    });
+                    let _ = windows_power::apply(mode, choice, source);
+                }
             }
             ViewAction::SetDebugLogging(enabled) => {
                 self.log.set_debug_enabled(enabled);
@@ -12610,6 +12658,7 @@ impl AppRuntimeCore {
             let safe_without_hw = matches!(
                 action,
                 ViewAction::SetRunOnStartup(_)
+                    | ViewAction::SetSyncWindowsPowerOverlay(_)
                     | ViewAction::SetDebugLogging(_)
                     | ViewAction::SetUpdateCheckFrequency(_)
                     | ViewAction::UpdateCancel
@@ -13462,6 +13511,7 @@ pub fn run_native_app_with_options(
             core.game_tracking
                 .retry_at
                 .filter(|_| !core.suspended && core.session_restore_rx.is_none()),
+            core.oem_console_deadline(now),
         ]
         .into_iter()
         .flatten()
@@ -13601,6 +13651,7 @@ pub fn run_native_app_with_options(
             }
         }
         core.poll_pending_power_mode(now_ns() / 1_000_000);
+        core.poll_oem_console(now);
         core.poll_demanded_telemetry_tick(now);
         core.poll_lighting_animation_tick(now);
         core.poll_software_backlight_idle();
@@ -13924,7 +13975,7 @@ mod tests {
         core.open_window(WindowSurfaceId::Battery);
         core.windows.battery.as_ref().unwrap().with_view(|view| {
             assert_eq!(view.snapshot.available_battery_modes, core.supported_modes);
-            assert_eq!(view.snapshot.battery_default_mode, PowerMode::Quiet);
+            assert_eq!(view.snapshot.battery_default_mode, PowerMode::Balanced);
         });
         let before = core.store.read(|cfg| cfg.session.battery_power_mode);
         core.set_default_mode(PowerSourceKind::Battery, PowerMode::Eco);
@@ -14011,8 +14062,8 @@ mod tests {
         core.handle_tray_event(TrayEvent::PowerStatusChanged);
         core.handle_view_action(ViewAction::SetAcDefaultMode(PowerMode::Performance));
         assert_eq!(core.state.active_mode, PowerMode::Balanced);
-        core.handle_view_action(ViewAction::SetBatteryDefaultMode(PowerMode::Quiet));
-        assert_eq!(core.state.active_mode, PowerMode::Quiet);
+        core.handle_view_action(ViewAction::SetBatteryDefaultMode(PowerMode::Eco));
+        assert_eq!(core.state.active_mode, PowerMode::Eco);
         core.handle_view_action(ViewAction::SetBatteryDefaultMode(PowerMode::Balanced));
         core.poll_pending_power_mode(core.state.mode_scheduler.cooldown_deadline_ms().unwrap());
         assert_eq!(core.state.active_mode, PowerMode::Balanced);
@@ -16039,8 +16090,10 @@ mod tests {
         assert_eq!(core.live_mode_power_source(), PowerSourceKind::Battery);
         assert_eq!(core.state.active_mode, PowerMode::Eco);
         // Selecting a battery-allowed mode while physically on USB-C PD applies cleanly.
+        core.handle_view_action(ViewAction::SetBatteryDefaultMode(PowerMode::Balanced));
+        assert_eq!(core.state.active_mode, PowerMode::Balanced);
         core.handle_view_action(ViewAction::SetBatteryDefaultMode(PowerMode::Quiet));
-        assert_eq!(core.state.active_mode, PowerMode::Quiet);
+        assert_eq!(core.state.active_mode, PowerMode::Balanced);
         assert_eq!(
             core.store.read(|cfg| cfg.session.ac_power_mode),
             PowerMode::Turbo.to_wmi_byte()

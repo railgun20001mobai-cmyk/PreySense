@@ -273,12 +273,15 @@ impl MockHardwareBackend {
     /// Transitions power source dynamically (AC <-> Battery).
     pub fn simulate_power_source_change(&mut self, source: PowerSourceKind) {
         self.power_source = source;
-        if source == PowerSourceKind::Battery && self.current_mode.requires_ac() {
-            self.current_mode = if self.supported_modes.contains(&PowerMode::Eco) {
-                PowerMode::Eco
-            } else {
-                PowerMode::Balanced
-            };
+        if self.power_source == PowerSourceKind::Battery
+            && !self.current_mode.allowed_on(self.power_source)
+        {
+            self.current_mode =
+                crate::cpu::profile_manager::resolve_fallback_mode(
+                    self.current_mode,
+                    &self.supported_modes,
+                    self.power_source,
+                );
         }
     }
 
@@ -348,9 +351,11 @@ impl HardwareBackend for MockHardwareBackend {
                 "mode {mode:?} not supported"
             )));
         }
-        if self.power_source == PowerSourceKind::Battery && mode.requires_ac() {
+        if self.power_source == PowerSourceKind::Battery
+            && !mode.allowed_on(PowerSourceKind::Battery)
+        {
             return Err(HardwareBackendError::TemporarilyUnavailable(format!(
-                "mode {mode:?} requires AC power"
+                "mode {mode:?} is not available on battery power"
             )));
         }
         self.current_mode = mode;

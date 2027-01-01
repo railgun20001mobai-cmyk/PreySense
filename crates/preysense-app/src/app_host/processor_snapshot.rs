@@ -218,6 +218,7 @@ impl AppRuntimeCore {
         self.policy_write_gen.store(policy_gen, Ordering::Release);
         let policy_lock = Arc::clone(&self.policy_write_lock);
         let policy_write_gen = Arc::clone(&self.policy_write_gen);
+        let sync_windows_power = self.store.read(|cfg| cfg.general.sync_windows_power_overlay);
         self.mode_policy_rx = Some(runtime.transaction(move |rt| {
             if policy_write_gen.load(Ordering::Acquire) != policy_gen {
                 return PolicyReport {
@@ -238,7 +239,7 @@ impl AppRuntimeCore {
                 rt.coordinator().backend().power_source(),
                 usb_c_pd_active,
             );
-            if mode.requires_ac() && source != PowerSourceKind::Ac {
+            if !mode.allowed_on(source) {
                 return PolicyReport {
                     mode,
                     source,
@@ -247,7 +248,7 @@ impl AppRuntimeCore {
                     outcome: Ok(None),
                     windows_ok: true,
                     limits_issue: None,
-                    skipped_reason: Some("mode requires AC power"),
+                    skipped_reason: Some("mode is not available on this power source"),
                 };
             }
             if rt.coordinator_mut().backend_mut().read_power_mode().ok() != Some(mode) {
@@ -297,7 +298,11 @@ impl AppRuntimeCore {
                     skipped_reason: None,
                 };
             }
-            let windows_ok = windows_power::apply(mode, saved.windows, source);
+            let windows_ok = if sync_windows_power {
+                windows_power::apply(mode, saved.windows, source)
+            } else {
+                true
+            };
             let request = game_session_tuning::policy(saved);
             let _policy_guard = policy_lock.lock().unwrap_or_else(|e| e.into_inner());
             if policy_write_gen.load(Ordering::Acquire) != policy_gen {

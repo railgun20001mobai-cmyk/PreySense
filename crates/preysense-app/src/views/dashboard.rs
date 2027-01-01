@@ -881,7 +881,7 @@ impl DashboardView {
         );
         let modes: Vec<PowerMode> = PowerMode::ALL
             .into_iter()
-            .filter(|m| self.snapshot.supported_modes.contains(m))
+            .filter(|m| self.snapshot.available_modes.contains(m))
             .collect();
         let mode_gap = SpacingTokens::CONTROL_GAP;
         let mode_count = modes.len().max(1);
@@ -1085,7 +1085,7 @@ impl NativeView for DashboardView {
                 enabled,
             )
             .with_selected(self.snapshot.active_mode == *mode);
-            if !enabled && mode.requires_ac() {
+            if !enabled {
                 rec = rec.with_help(ctx.tr(StringKey::Mode_Requires_Ac_Power));
             }
             frame.controls.push(rec);
@@ -2477,7 +2477,7 @@ mod tests {
             Locale::EnUs,
         );
         let mut view = DashboardView::new(DashboardSnapshot {
-            available_modes: vec![PowerMode::Eco, PowerMode::Quiet, PowerMode::Balanced],
+            available_modes: vec![PowerMode::Eco, PowerMode::Balanced],
             ..Default::default()
         });
         assert!(view.snapshot.refresh_rates_hz.is_empty());
@@ -2500,20 +2500,11 @@ mod tests {
         );
         assert!(!view.refresh_dropdown_open);
 
-        // Disabled Turbo mode on battery ignores hover, press, and click.
-        let turbo = frame.find_control(ids::MODE_TURBO).unwrap();
-        assert!(!turbo.is_enabled);
-        let tpt = DipPoint::new(turbo.rect.center_x(), turbo.rect.center_y());
-        assert!(!view.handle_pointer_move(tpt, &ctx));
-        assert!(
-            view.handle_pointer_down(tpt, MouseButton::Left, &ctx)
-                .is_empty()
-        );
-        assert!(view.pressed_id.is_none());
-        assert!(
-            view.handle_pointer_up(tpt, MouseButton::Left, &ctx)
-                .is_empty()
-        );
+        // Battery power source only shows the battery-available mode tiles.
+        assert!(frame.find_control(ids::MODE_TURBO).is_none());
+        assert!(frame.find_control(ids::MODE_QUIET).is_none());
+        assert!(frame.find_control(ids::MODE_ECO).is_some());
+        assert!(frame.find_control(ids::MODE_BALANCED).is_some());
     }
 
     #[test]

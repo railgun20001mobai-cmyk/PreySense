@@ -446,6 +446,10 @@ fn build_general_preferences_schema() -> Value {
         enum_str_schema(&UPDATE_FREQUENCIES, Some("Daily")),
     );
     props.insert("HardwareTuningEnabled".to_owned(), bool_schema(Some(false)));
+    props.insert(
+        "SyncWindowsPowerOverlay".to_owned(),
+        bool_schema(Some(false)),
+    );
     props.insert("DebugLogging".to_owned(), bool_schema(Some(false)));
     props.insert(
         "LastUpdateCheckUtc".to_owned(),
@@ -2033,6 +2037,12 @@ fn validate_general(obj: &Map<String, Value>, errors: &mut Vec<String>) {
         obj,
         "HardwareTuningEnabled",
         "General.HardwareTuningEnabled",
+        errors,
+    );
+    check_opt_bool(
+        obj,
+        "SyncWindowsPowerOverlay",
+        "General.SyncWindowsPowerOverlay",
         errors,
     );
     check_opt_bool(obj, "DebugLogging", "General.DebugLogging", errors);

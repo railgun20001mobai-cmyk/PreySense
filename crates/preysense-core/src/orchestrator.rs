@@ -710,10 +710,7 @@ fn next_mode(
 ) -> PowerMode {
     let available: Vec<PowerMode> = PowerMode::ALL
         .into_iter()
-        .filter(|m| {
-            supported.contains(m)
-                && !(source == preysense_contracts::PowerSourceKind::Battery && m.requires_ac())
-        })
+        .filter(|m| supported.contains(m) && m.allowed_on(source))
         .collect();
     if available.is_empty() {
         return current;

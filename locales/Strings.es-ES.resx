@@ -718,6 +718,9 @@
   <data name="Sync_With_Keyboard" xml:space="preserve">
     <value>Sincronizar con el teclado</value>
   </data>
+  <data name="Sync_Windows_Power_Mode" xml:space="preserve">
+    <value>Sincronizar el modo de energía de Windows</value>
+  </data>
   <data name="Synthwave" xml:space="preserve">
     <value>Synthwave</value>
   </data>

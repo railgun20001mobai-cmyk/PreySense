@@ -40,6 +40,7 @@ pub struct SettingsSnapshot {
     pub minimize_to_tray_on_close: bool,
     pub update_frequency: UpdateCheckFrequency,
     pub update_available: bool,
+    pub sync_windows_power_overlay: bool,
 
     pub lcd_overdrive_available: bool,
     pub lcd_overdrive_enabled: bool,
@@ -57,6 +58,7 @@ impl Default for SettingsSnapshot {
             minimize_to_tray_on_close: true,
             update_frequency: UpdateCheckFrequency::Daily,
             update_available: false,
+            sync_windows_power_overlay: false,
             lcd_overdrive_available: false,
             lcd_overdrive_enabled: false,
             can_change_lcd_overdrive: false,
@@ -73,6 +75,7 @@ struct SettingsLayout {
     app_card: DipRect,
     run_on_startup: DipRect,
     update_freq_row: DipRect,
+    sync_windows_power_row: DipRect,
     hw_card: Option<DipRect>,
     lcd_overdrive_row: Option<DipRect>,
     links_card: DipRect,
@@ -282,8 +285,8 @@ impl SettingsWindowView {
 
         let mut y = 8.0_f32;
 
-        // Card 1: Application (2 rows)
-        let app_h = cp * 2.0 + row_h * 2.0 + row_gap;
+        // Card 1: Application (3 rows)
+        let app_h = cp * 2.0 + row_h * 3.0 + row_gap * 2.0;
         let app_rel = DipRect::new(pad_x, y, card_w, app_h);
         y += app_h + gap;
 
@@ -324,6 +327,8 @@ impl SettingsWindowView {
         let run_on_startup = DipRect::new(app_card.x + cp, ay, inner_w, row_h);
         ay += row_h + row_gap;
         let update_freq_row = DipRect::new(app_card.x + cp, ay, inner_w, row_h);
+        ay += row_h + row_gap;
+        let sync_windows_power_row = DipRect::new(app_card.x + cp, ay, inner_w, row_h);
 
         let (hw_card, lcd_overdrive_row) = if let Some(hr) = hw_rel {
             let hc = shift(hr);
@@ -372,6 +377,7 @@ impl SettingsWindowView {
                 app_card,
                 run_on_startup,
                 update_freq_row,
+                sync_windows_power_row,
                 hw_card,
                 lcd_overdrive_row,
                 links_card,
@@ -428,6 +434,16 @@ impl NativeView for SettingsWindowView {
             ctx.tr(StringKey::Check_for_Updates),
             l.update_freq_row,
             freq_text,
+            true,
+        ));
+        id += 1;
+
+        frame.controls.push(ControlRecord::toggle(
+            id,
+            "Settings.SyncWindowsPowerOverlay",
+            ctx.tr(StringKey::Sync_Windows_Power_Mode),
+            l.sync_windows_power_row,
+            self.snapshot.sync_windows_power_overlay,
             true,
         ));
         id += 1;
@@ -566,6 +582,26 @@ impl NativeView for SettingsWindowView {
             ctx.locale.code(),
             &self.motion,
             hash_control_id(ids::UPDATE_FREQUENCY),
+        )?;
+        SettingSwitchRow {
+            title: ctx.tr(StringKey::Sync_Windows_Power_Mode).to_string(),
+            icon_key: None,
+            warning_tooltip: None,
+            switch: RectangularSwitch {
+                checked: self.snapshot.sync_windows_power_overlay,
+                on_text: None,
+                off_text: None,
+                state: self.state_for("Settings.SyncWindowsPowerOverlay", true),
+                automation_id: "Settings.SyncWindowsPowerOverlay".to_string(),
+            },
+        }
+        .draw_with_motion(
+            canvas,
+            l.sync_windows_power_row,
+            &ctx.theme,
+            ctx.locale.code(),
+            &self.motion,
+            hash_control_id("Settings.SyncWindowsPowerOverlay"),
         )?;
 
         // Card 2: Hardware
@@ -812,6 +848,24 @@ impl NativeView for SettingsWindowView {
                     }
                     "Settings.LcdOverdrive" => {
                         let checked = self.snapshot.lcd_overdrive_enabled;
+                        let sw = RectangularSwitch {
+                            checked,
+                            on_text: None,
+                            off_text: None,
+                            state: next_st,
+                            automation_id: id,
+                        };
+                        sw.animate_interaction(
+                            &mut self.motion,
+                            node_id,
+                            checked,
+                            prev_st,
+                            &ctx.theme,
+                            now,
+                        );
+                    }
+                    "Settings.SyncWindowsPowerOverlay" => {
+                        let checked = self.snapshot.sync_windows_power_overlay;
                         let sw = RectangularSwitch {
                             checked,
                             on_text: None,
@@ -1118,6 +1172,29 @@ impl NativeView for SettingsWindowView {
                     now,
                 );
                 vec![ViewAction::SetLcdOverdrive(next)]
+            }
+            "Settings.SyncWindowsPowerOverlay" => {
+                self.initialized = true;
+                let prev = self.snapshot.sync_windows_power_overlay;
+                let next = !prev;
+                self.snapshot.sync_windows_power_overlay = next;
+                let st = self.state_for("Settings.SyncWindowsPowerOverlay", true);
+                let sw = RectangularSwitch {
+                    checked: next,
+                    on_text: None,
+                    off_text: None,
+                    state: st,
+                    automation_id: "Settings.SyncWindowsPowerOverlay".to_string(),
+                };
+                sw.animate_interaction(
+                    &mut self.motion,
+                    hash_control_id("Settings.SyncWindowsPowerOverlay"),
+                    prev,
+                    st,
+                    &ctx.theme,
+                    now,
+                );
+                vec![ViewAction::SetSyncWindowsPowerOverlay(next)]
             }
             ids::PERSONALIZATION => vec![ViewAction::OpenWindow(WindowSurfaceId::Personalization)],
             ids::HOTKEYS => vec![ViewAction::OpenWindow(WindowSurfaceId::Hotkeys)],

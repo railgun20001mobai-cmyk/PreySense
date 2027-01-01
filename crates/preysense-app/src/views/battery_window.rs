@@ -338,7 +338,10 @@ impl BatteryWindowView {
     fn battery_modes(&self) -> impl Iterator<Item = PowerMode> + '_ {
         PowerMode::ALL
             .into_iter()
-            .filter(|m| !m.requires_ac() && self.snapshot.available_battery_modes.contains(m))
+            .filter(|m| {
+                m.allowed_on(preysense_contracts::PowerSourceKind::Battery)
+                    && self.snapshot.available_battery_modes.contains(m)
+            })
     }
 
     fn show_charge_limit_row(&self) -> bool {
@@ -2772,13 +2775,13 @@ mod tests {
                     && c.automation_id != BATTERY_MODE_COMBO_ID
             })
             .collect();
-        assert_eq!(items.len(), 3);
-        let quiet_pt = DipPoint::new(items[1].rect.center_x(), items[1].rect.center_y());
+        assert_eq!(items.len(), 2);
+        let balanced_pt = DipPoint::new(items[1].rect.center_x(), items[1].rect.center_y());
         assert_eq!(
-            view.handle_pointer_down(quiet_pt, MouseButton::Left, &ctx),
-            vec![ViewAction::SetBatteryDefaultMode(PowerMode::Quiet)]
+            view.handle_pointer_down(balanced_pt, MouseButton::Left, &ctx),
+            vec![ViewAction::SetBatteryDefaultMode(PowerMode::Balanced)]
         );
-        let _ = view.handle_pointer_up(quiet_pt, MouseButton::Left, &ctx);
+        let _ = view.handle_pointer_up(balanced_pt, MouseButton::Left, &ctx);
 
         // Dragging USB Power-Off Charging slider to right end emits SetUsbChargingCutoff(30).
         let usb_r = usb_slider.rect;

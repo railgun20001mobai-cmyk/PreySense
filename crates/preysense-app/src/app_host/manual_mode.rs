@@ -86,7 +86,7 @@ impl AppRuntimeCore {
         self.manual_mode_rx = Some(runtime.transaction(move |rt| {
             let backend = rt.coordinator_mut().backend_mut();
             if backend.power_source() != work.physical_source
-                || (work.mode.requires_ac() && work.source != PowerSourceKind::Ac)
+                || (work.source != PowerSourceKind::Unknown && !work.mode.allowed_on(work.source))
             {
                 return ModeReport {
                     work,

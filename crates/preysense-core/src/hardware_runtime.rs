@@ -4901,7 +4901,8 @@ impl ProductionHardwareBackend {
                 self.baselines.last_power_mode = Some(current);
             }
             if let Some(current) = self.baselines.last_power_mode
-                && current.requires_ac()
+                && source == PowerSourceKind::Battery
+                && !current.allowed_on(source)
             {
                 let supported = self.query_supported_modes();
                 let fallback = resolve_fallback_mode(current, &supported, source);
@@ -6519,9 +6520,12 @@ impl HardwareBackend for ProductionHardwareBackend {
                 "Power mode {mode:?} is not supported by firmware."
             )));
         }
-        if self.power_source() == PowerSourceKind::Battery && mode.requires_ac() {
+        let source = self.power_source();
+        // Eco is allowed on AC because USB-C PD negotiation is reported as AC by the
+        // platform provider while the app treats it as the battery mode source.
+        if source == PowerSourceKind::Battery && !mode.allowed_on(PowerSourceKind::Battery) {
             return Err(HardwareBackendError::TemporarilyUnavailable(format!(
-                "Power mode {mode:?} requires AC power."
+                "Power mode {mode:?} is not available on battery power."
             )));
         }
 
@@ -8714,12 +8718,12 @@ impl HardwareRuntime {
         match env.command {
             HardwareCommand::SetPowerMode(mode)
                 if self.coordinator.backend().power_source() == PowerSourceKind::Battery
-                    && mode.requires_ac() =>
+                    && !mode.allowed_on(PowerSourceKind::Battery) =>
             {
                 let res = CommandResult::temp_unavailable(
                     env.request_id,
                     current_gen,
-                    format!("Power mode {mode:?} requires AC power."),
+                    format!("Power mode {mode:?} is not available on battery power."),
                 );
                 let _ = self
                     .event_tx

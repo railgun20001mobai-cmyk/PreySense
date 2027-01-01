@@ -11,8 +11,8 @@ use serde_json::Value;
 pub const STARTUP_CHECK_DELAY_SECS: u64 = 5;
 
 pub const LATEST_RELEASE_API: &str =
-    "https://api.github.com/repos/hammadzaigham/PreySense/releases/latest";
-pub const RELEASES_URL: &str = "https://github.com/hammadzaigham/PreySense/releases";
+    "https://api.github.com/repos/railgun20001mobai-cmyk/PreySense/releases/latest";
+pub const RELEASES_URL: &str = "https://github.com/railgun20001mobai-cmyk/PreySense/releases";
 pub const FAILED_CHECK_RETRY_DELAY_SECS: u64 = 15 * 60;
 
 const TRUSTED_HOSTS: &[&str] = &[

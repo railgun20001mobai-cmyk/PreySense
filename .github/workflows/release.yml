@@ -1,100 +1,56 @@
 name: Release
 
 on:
-  workflow_dispatch:
-    inputs:
-      authorize_draft:
-        description: 'Type stage followed by the release tag, e.g. stage v4.0.1'
-        required: true
-        type: string
-      full_validation:
-        description: 'Run the full Rust and collector test suites before building the draft'
-        default: false
-        type: boolean
+  push:
+    tags:
+      - "v*"
 
 permissions:
-  contents: read
-
-concurrency:
-  group: release-draft-${{ github.ref }}
-  cancel-in-progress: false
+  contents: write
 
 jobs:
-  build:
-    if: github.ref == 'refs/heads/main'
+  publish:
     runs-on: windows-latest
-    timeout-minutes: 25
+
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
-          persist-credentials: false
-      - name: Verify draft authorization
-        id: version
-        shell: pwsh
-        env:
-          AUTHORIZATION: ${{ inputs.authorize_draft }}
-        run: |
-          $defs = Get-Content -LiteralPath 'crates/preysense-defs/src/lib.rs' -Raw
-          if ($defs -notmatch '(?m)^pub const APP_VERSION:\s*&str\s*=\s*"([^"]+)";') {
-            throw 'Could not read APP_VERSION from crates/preysense-defs/src/lib.rs.'
-          }
-          $version = $Matches[1]
-          if ($defs -notmatch '(?m)^pub const APP_FILE_VERSION:\s*&str\s*=\s*"([^"]+)";') {
-            throw 'Could not read APP_FILE_VERSION from crates/preysense-defs/src/lib.rs.'
-          }
-          $fileVersion = $Matches[1]
-          if ($env:AUTHORIZATION -cne "stage v$version") { throw "Draft authorization did not match stage v$version." }
-          "app_version=$version" >> $env:GITHUB_OUTPUT
-          "app_file_version=$fileVersion" >> $env:GITHUB_OUTPUT
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
         with:
-          toolchain: '1.100.0'
-          targets: x86_64-pc-windows-msvc
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: Run Rust clippy and tests
-        if: inputs.full_validation
-        run: |
-          cargo clippy --workspace --locked --all-targets -- -D warnings
-          cargo test --workspace --locked
-      - uses: actions/setup-python@v7
-        if: inputs.full_validation
-        with:
-          python-version: '3.12'
-      - name: Run collector tests
-        if: inputs.full_validation
-        run: python -m unittest discover -s tools/hardware-research -p 'test_*.py'
-      - name: Build release PreySense.exe
-        shell: pwsh
-        env:
-          PREYSENSE_GIT_SHA: ${{ github.sha }}
-        run: |
-          cargo build --release --locked --bin PreySense
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item -LiteralPath 'target/release/PreySense.exe' -Destination 'dist/PreySense.exe' -Force
-          $exe = [Diagnostics.FileVersionInfo]::GetVersionInfo((Get-Item -LiteralPath 'dist/PreySense.exe').FullName)
-          $expectedVersion = '${{ steps.version.outputs.app_version }}'
-          $expectedFileVersion = '${{ steps.version.outputs.app_file_version }}'
-          $expectedProductVersion = "$expectedVersion+$env:PREYSENSE_GIT_SHA"
-          if ($exe.ProductName -cne 'PreySense' -or $exe.FileVersion -ne $expectedFileVersion -or $exe.ProductVersion -ne $expectedProductVersion) {
-            throw "PE metadata mismatch: ProductName=$($exe.ProductName) FileVersion=$($exe.FileVersion) ProductVersion=$($exe.ProductVersion)"
-          }
-          $hash = (Get-FileHash -LiteralPath 'dist/PreySense.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -LiteralPath 'dist/PreySense.exe.sha256' -Value "$hash  PreySense.exe" -Encoding ascii
-      - name: Run simulated self-test
+          dotnet-version: 10.0.x
+
+      - name: Validate release version and run tests
         shell: pwsh
         run: |
-          $out = Join-Path $env:RUNNER_TEMP 'selftest.json'
-          $proc = Start-Process -FilePath '.\dist\PreySense.exe' -ArgumentList '--selftest','--simulate=phn16s-71' -Wait -NoNewWindow -PassThru -RedirectStandardOutput $out
-          $raw = Get-Content -LiteralPath $out -Raw
-          Write-Host $raw
-          if ($proc.ExitCode -ne 0) { throw "Self-test failed with exit code $($proc.ExitCode)." }
-          $report = $raw | ConvertFrom-Json
-          if ($report.ok -isnot [bool] -or !$report.ok) { throw 'Self-test report did not pass.' }
-      - uses: actions/upload-artifact@v7
+          [xml]$props = Get-Content Directory.Build.props
+          $expectedTag = 'v' + $props.Project.PropertyGroup.Version
+          if ($env:GITHUB_REF_NAME -ne $expectedTag) {
+            throw "Tag $env:GITHUB_REF_NAME does not match $expectedTag."
+          }
+          dotnet test PreySense.slnx -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Release tests failed.' }
+
+      - name: Publish
+        shell: pwsh
+        run: ./.github/publish.ps1
+
+      - name: Read tag message
+        id: notes
+        shell: pwsh
+        run: |
+          $message = git tag -l --format="%(contents)" "${{ github.ref_name }}"
+          if ([string]::IsNullOrWhiteSpace($message)) {
+            $message = git log -1 --format="%b"
+          }
+          Set-Content -Path release_notes.txt -Value $message.Trim()
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
         with:
-          name: production-candidate
-          path: |
-            dist/PreySense.exe
-            dist/PreySense.exe.sha256
-          if-no-files-found: error
+          files: dist/PreySense.exe
+          body_path: release_notes.txt

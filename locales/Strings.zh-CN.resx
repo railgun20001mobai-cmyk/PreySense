@@ -86,7 +86,7 @@
     <value>背光超时</value>
   </data>
   <data name="Balanced" xml:space="preserve">
-    <value>均衡</value>
+    <value>平衡</value>
   </data>
   <data name="Battery_Charge_Limit" xml:space="preserve">
     <value>电池充电限制</value>
@@ -143,7 +143,7 @@
     <value>颜色：</value>
   </data>
   <data name="Color_Wave" xml:space="preserve">
-    <value>彩色波浪</value>
+    <value>波形</value>
   </data>
   <data name="Columns" xml:space="preserve">
     <value>列数</value>
@@ -452,7 +452,7 @@
     <value>霓虹脉冲</value>
   </data>
   <data name="Neon_Wave" xml:space="preserve">
-    <value>霓虹波浪</value>
+    <value>霓虹</value>
   </data>
   <data name="No_games_found" xml:space="preserve">
     <value>未找到游戏</value>
@@ -593,7 +593,7 @@
     <value>右</value>
   </data>
   <data name="Ripple" xml:space="preserve">
-    <value>涟漪</value>
+    <value>波纹</value>
   </data>
   <data name="Rise" xml:space="preserve">
     <value>上升</value>
@@ -665,7 +665,7 @@
     <value>槽位 {0}</value>
   </data>
   <data name="Snake" xml:space="preserve">
-    <value>贪吃蛇</value>
+    <value>蛇行</value>
   </data>
   <data name="Software" xml:space="preserve">
     <value>软件</value>
@@ -717,6 +717,9 @@
   </data>
   <data name="Sync_With_Keyboard" xml:space="preserve">
     <value>与键盘同步</value>
+  </data>
+  <data name="Sync_Windows_Power_Mode" xml:space="preserve">
+    <value>同步 Windows 电源模式</value>
   </data>
   <data name="Synthwave" xml:space="preserve">
     <value>合成波</value>
@@ -2458,7 +2461,7 @@
     <value>平滑</value>
   </data>
   <data name="Lighting_Mode_Wave" xml:space="preserve">
-    <value>波浪</value>
+    <value>波形</value>
   </data>
   <data name="Lighting_Mode_Shifting" xml:space="preserve">
     <value>流光渐变</value>
@@ -2485,7 +2488,7 @@
     <value>直连</value>
   </data>
   <data name="Lighting_Mode_Snake" xml:space="preserve">
-    <value>贪吃蛇</value>
+    <value>蛇行</value>
   </data>
   <data name="Lighting_Mode_Disco" xml:space="preserve">
     <value>迪斯科</value>
@@ -2536,7 +2539,7 @@
     <value>乒乓</value>
   </data>
   <data name="Lighting_Mode_RowWave" xml:space="preserve">
-    <value>行波浪</value>
+    <value>行波</value>
   </data>
   <data name="Lighting_Mode_LightShow" xml:space="preserve">
     <value>灯光秀</value>
@@ -2557,19 +2560,19 @@
     <value>呼吸（硬件）</value>
   </data>
   <data name="Lighting_Fx_zone_kb_neon" xml:space="preserve">
-    <value>霓虹波（硬件）</value>
+    <value>霓虹（硬件）</value>
   </data>
   <data name="Lighting_Fx_zone_kb_wave" xml:space="preserve">
-    <value>彩虹波（硬件）</value>
+    <value>波形（硬件）</value>
   </data>
   <data name="Lighting_Fx_zone_kb_ripple" xml:space="preserve">
-    <value>涟漪（硬件）</value>
+    <value>波纹（硬件）</value>
   </data>
   <data name="Lighting_Fx_zone_kb_zoom" xml:space="preserve">
     <value>缩放（硬件）</value>
   </data>
   <data name="Lighting_Fx_zone_kb_snake" xml:space="preserve">
-    <value>贪吃蛇（硬件）</value>
+    <value>蛇行（硬件）</value>
   </data>
   <data name="Lighting_Fx_zone_kb_disco" xml:space="preserve">
     <value>迪斯科（硬件）</value>
@@ -2581,13 +2584,13 @@
     <value>呼吸</value>
   </data>
   <data name="Lighting_Fx_kb_wave" xml:space="preserve">
-    <value>波浪</value>
+    <value>波形</value>
   </data>
   <data name="Lighting_Fx_kb_snake" xml:space="preserve">
-    <value>贪吃蛇</value>
+    <value>蛇行</value>
   </data>
   <data name="Lighting_Fx_kb_ripple" xml:space="preserve">
-    <value>涟漪</value>
+    <value>波纹</value>
   </data>
   <data name="Lighting_Fx_kb_neon" xml:space="preserve">
     <value>霓虹</value>
@@ -2599,16 +2602,16 @@
     <value>闪电</value>
   </data>
   <data name="Lighting_Fx_kb_spot" xml:space="preserve">
-    <value>聚光</value>
+    <value>定点曝光</value>
   </data>
   <data name="Lighting_Fx_kb_star" xml:space="preserve">
-    <value>星光</value>
+    <value>星星</value>
   </data>
   <data name="Lighting_Fx_kb_fireball" xml:space="preserve">
     <value>火球</value>
   </data>
   <data name="Lighting_Fx_kb_snow" xml:space="preserve">
-    <value>飘雪</value>
+    <value>雪景</value>
   </data>
   <data name="Lighting_Fx_kb_heartbeat" xml:space="preserve">
     <value>心跳</value>

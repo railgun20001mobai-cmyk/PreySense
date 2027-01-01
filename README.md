@@ -1,158 +1,67 @@
-<div align="center">
+# PreySense（个人改版 · Rust）
 
-<img src="assets/appicon.svg" alt="" width="72">
+本仓库是 [hammadzaigham/PreySense](https://github.com/hammadzaigham/PreySense) 的个人改版，面向中文使用环境，并对模式切换、模式键、OEM 控制台共存和启动行为做了调整。
 
-# PreySense
+- **基础版本**：hammadzaigham/PreySense **v4.0.6.5**（Rust 版，提交 `644a590d`）
+- **当前版本**：v4.1.0（`docs/releases/v4.1.0.md`）
+- 旧分支 `custom` 是基于上游 v3.1.0 的 C# 改版（至 v3.1.12），现已由本 Rust 版替代
 
-Manage performance, cooling, lighting, and game profiles on Acer Predator and Nitro laptops. PreySense is a portable Windows app built in Rust.
+## 相比原作者项目的改动
 
-[![Release](https://img.shields.io/github/v/release/hammadzaigham/PreySense?label=Release&style=flat-square&color=269B78)](https://github.com/hammadzaigham/PreySense/releases/latest)
-![Windows 10 and 11 x64](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4?style=flat-square)
-[![GPL-3.0-or-later](https://img.shields.io/badge/GPL-3.0%2B-697588?style=flat-square)](LICENSE)
+### 按供电方式限制性能模式
 
-[**Download PreySense.exe**](https://github.com/hammadzaigham/PreySense/releases/latest/download/PreySense.exe) · [User guide](docs/user-guide/README.md) · [简体中文](README.zh-CN.md)
+- 插电只提供 安静 / 平衡 / 性能 / 极速；电池只提供 平衡 / 节能
+- 主板页模式磁贴、电池页默认模式下拉框都按当前供电方式过滤
+- 物理模式键与快捷键只在可用模式间循环（电池下为 平衡 ⇄ 节能）
+- 切换供电、启动恢复、游戏会话恢复时，不可用模式自动回退（电池优先节能，其次平衡；插电优先平衡）
+- 电池下直接请求不可用模式会被拒绝并提示
+- USB-C PD 供电仍按电池语义处理模式
 
-<img src="pics/v4.0.3.5/Dashboard.png" width="500" alt="PreySense v4.0.3.5 Dashboard with simulated temperatures, fan speeds, display GPU and 240 Hz refresh rate">
+### Windows 电源模式同步改为可选
 
-</div>
+- 设置页新增「同步 Windows 电源模式」开关，默认关闭
+- 关闭时切换性能模式不再改写 Windows 电源叠加层，避免平衡档引起的音频卡顿 / 爆音
+- 打开后恢复旧行为，操作界面时立即生效
 
-## Resource use
+### 与 Predator Sense / Nitro Sense 共存
 
-<p align="center">
-  <img src="docs/benchmarks/efficiency-overview.svg" alt="v4.0.3.5 averaged 2.65 MiB private memory in the tray, with 0% CPU and 0 B/s writes observed. The executable is 8.52 MiB." width="520">
-</p>
+- 检测品牌控制台进程，每 10 秒复查
+- 控制台运行中时物理模式键让位；约 3.2 秒后复核固件模式：控制台已切换则采纳，未响应则由 PreySense 代为切换
+- 控制台运行期间每 2 秒轮询固件模式并与界面同步
+- 开机 / 唤醒恢复时若控制台正在运行，则采纳固件当前模式而不强行写回
+- 启动后延迟 4 秒再做一次复核
 
-Measured with the Release build in PHN16S-71 simulation. The observed 0% idle CPU reflects sampling precision. These measurements cover app overhead and cannot predict battery life. [Method, detailed charts and raw data](docs/benchmarks/README.md)
+### 更新检查
 
-## Features
+- 更新检查指向本 fork 的 Releases
+- 兼容本 fork 的资产名 `PreySense-vX.Y.Z.exe`（同时接受 `PreySense.exe`）
 
-Screenshots use simulated hardware readings and a sample game library. Expand a section to see its controls and select an image for full resolution.
+### 开机自启
 
-<details>
-<summary><strong>Power and display</strong></summary>
+- 登录触发的 `\PreySense` 任务增加 10 秒延迟，等待 Explorer 就绪
+- 任务校验 / 修复同步要求该延迟，程序路径变化时会自动重建
 
-Choose Eco, Quiet, Balanced, Performance, or Turbo where available. Set CPU and GPU power limits per mode. The Dashboard shows which GPU drives the display. Choose a refresh rate manually or let the built-in panel switch with AC power.
+### 简体中文用词
 
-<p align="center">
-  <img src="pics/v4.0.3.5/Tuning.png" alt="CPU power limits, GPU power cap and fan controls" width="760">
-</p>
+- Balanced 统一为「平衡」
+- 灯效名称对齐 Predator Sense 习惯：波形、蛇行、行波、波纹、定点曝光、星星、雪景、霓虹等
 
-</details>
+## 说明
 
-<details>
-<summary><strong>Cooling</strong></summary>
+- 版本号使用个人改版自己的序列（当前 `v4.1.0`），与上游同号版本不是同一份代码
+- 其余功能说明、截图与构建方式以上游项目文档为准（`docs/`）
+- 与原作者项目不同，本改版可与 Predator Sense / Nitro Sense 同时运行
 
-Set a custom fan curve with shared CPU and GPU temperature stages. On qualified firmware, the Advanced Stage Editor also exposes the fan targets and transition delays for each stage.
+## 构建
 
-<p align="center">
-  <img src="pics/v4.0.3.5/Fans.png" alt="Custom fan curve in Tuning" width="800">
-</p>
+需要 Rust 1.100.0 与 MSVC 工具链，在仓库根目录执行：
 
-<p align="center">
-  <img src="pics/v4.0.3.5/Stages.png" alt="Advanced Stage Editor with CPU and GPU targets" width="590">
-</p>
+```powershell
+.\scripts\Invoke-Cargo.ps1 -ArgsLine "build --release --locked -p preysense-app"
+```
 
-</details>
+产物为 `target/release/PreySense.exe`。
 
-<details>
-<summary><strong>Keyboard lighting</strong></summary>
+## 许可
 
-Pick colors by key or zone, browse the effect gallery, and layer typing effects over a base color. Lighting options depend on the keyboard controller.
-
-<p align="center">
-  <img src="pics/v4.0.3.5/Lighting.png" alt="Lighting editor with four colored zones and a typing overlay selector" width="790">
-</p>
-
-</details>
-
-<details>
-<summary><strong>Games and profiles</strong></summary>
-
-Launch a game with its own performance mode, power limits, and fan settings. PreySense restores your previous settings when the game exits.
-
-<p align="center">
-  <img src="pics/v4.0.3.5/Games.png" alt="Games library with sample cover art" width="690">
-</p>
-
-<p align="center">
-  <img src="pics/v4.0.3.5/GameTuning.png" alt="Performance overrides for one game" width="440">
-</p>
-
-</details>
-
-<details>
-<summary><strong>Metrics overlay</strong></summary>
-
-Choose a layout in Overlay Studio and track FPS, temperatures, and power while playing. The overlay lets clicks pass through to the game.
-
-<p align="center">
-  <img src="pics/v4.0.3.5/OverlayStudio.png" alt="Overlay Studio layout presets and preview" width="455">
-</p>
-
-<p align="center">
-  <img src="pics/v4.0.3.5/Overlay.png" alt="Compact live overlay rendered with simulated CPU, GPU and FPS readings" width="506">
-</p>
-
-</details>
-
-<details>
-<summary><strong>Battery and diagnostics</strong></summary>
-
-Check battery health, set an 80% charge limit where supported, and choose a mode for battery use. Hardware Diagnostics shows detected components and lets you export a report.
-
-<p align="center">
-  <img src="pics/v4.0.3.5/Battery.png" alt="Charge limit, battery health and calibration" width="395">
-</p>
-
-<p align="center">
-  <img src="pics/v4.0.3.5/Diagnostics.png" alt="Detected system, firmware and diagnostic report controls" width="480">
-</p>
-
-</details>
-
-<details>
-<summary><strong>Themes and hotkeys</strong></summary>
-
-Choose from 14 built-in themes or edit a custom palette. Switch between seven languages and assign shortcuts for modes, games, and the overlay.
-
-<p align="center">
-  <img src="pics/v4.0.3.5/Personalization.png" alt="Graphite theme, language and temperature preferences" width="460">
-</p>
-
-<p align="center">
-  <img src="pics/v4.0.3.5/Hotkeys.png" alt="Keyboard shortcuts and mode key behavior" width="510">
-</p>
-
-</details>
-
-## Supported hardware
-
-Support varies by Acer model, BIOS, embedded controller firmware, and power source. Check your exact model in the [compatibility matrix](docs/hardware/compatibility-matrix.md) before changing hardware settings. The [hardware inventory](docs/hardware/compatibility-inventory.json) and [firmware evidence](docs/hardware/equivalence-evidence.md) explain which controls have been verified.
-
-## Installation and use
-
-1. Download [PreySense.exe](https://github.com/hammadzaigham/PreySense/releases/latest/download/PreySense.exe) for Windows 10 or 11 x64. Put it in a dedicated writable folder and verify its SHA-256 against `SHA256SUMS.txt` on the [release page](https://github.com/hammadzaigham/PreySense/releases/latest).
-2. **Close PredatorSense and NitroSense first.** Running multiple hardware controllers together can cause conflicting fan, power, and lighting settings.
-3. Run PreySense as administrator. Closing the Dashboard leaves it in the system tray. Choose **Quit** in the tray menu to exit.
-
-## Guides and support
-
-[User guide](docs/user-guide/README.md) · [Documentation center](docs/README.md) · [Discussions](https://github.com/hammadzaigham/PreySense/discussions) · [Report an issue](https://github.com/hammadzaigham/PreySense/issues/new/choose)
-
-For hardware problems, include the model, BIOS and EC versions, and steps to reproduce. Review diagnostic reports and logs for personal information before sharing. Keep `preysense.json` private.
-
-## FAQ
-
-**Why is a control missing or disabled?** Some features require specific firmware, AC power, or an awake GPU. Check **Settings → Hardware Diagnostics** for the detected hardware.
-
-**Where are my settings?** PreySense saves [configuration](docs/configuration_json.md) in `preysense.json` beside the executable.
-
-**Can I try the interface without controlling my hardware?** Run `PreySense.exe --simulate=phn16s-71` from a separate folder.
-
-## Contributing, credits and license
-
-See [Contributing](CONTRIBUTING.md) for build instructions and ways to help. Thanks to RaptorSense for the lighting engine, TrueSense for key mapping, Faxcon for adapter power research, Lucide for icons, and the [Acer Firmware Archive](https://github.com/hammadzaigham/Acer-Firmware-Archive) contributors for firmware research.
-
-[GPL-3.0-or-later](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Research references](docs/engineering-references.md)
-
-PreySense is an independent project unaffiliated with Acer.
+[GPL-3.0-or-later](LICENSE)。PreySense 是独立项目，与 Acer 无关。

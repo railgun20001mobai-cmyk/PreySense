@@ -24,6 +24,7 @@ pub(super) struct RestoreReport {
     usb_c_pd: Option<(bool, Option<u32>)>,
     mode: Option<PowerMode>,
     mode_written: bool,
+    followed_firmware_mode: bool,
     modes: Vec<PowerMode>,
     active_game: bool,
     calibration: Option<bool>,
@@ -215,8 +216,7 @@ fn requested_mode(
         PowerSourceKind::Unknown => return None,
     };
     let selected = resolve_fallback_mode(requested, modes, source);
-    (modes.contains(&selected) && (!selected.requires_ac() || source == PowerSourceKind::Ac))
-        .then_some(selected)
+    (modes.contains(&selected) && selected.allowed_on(source)).then_some(selected)
 }
 
 pub(super) fn adapter_authorized(cfg: &PreySenseConfigV5, watts: u32) -> bool {
@@ -256,6 +256,7 @@ fn settled_mode(rt: &mut HardwareRuntime, target: PowerMode) -> Option<PowerMode
     mode
 }
 
+#[allow(clippy::too_many_arguments)]
 fn restore(
     rt: &mut HardwareRuntime,
     cfg: &PreySenseConfigV5,
@@ -264,6 +265,7 @@ fn restore(
     game_mode: Option<PowerMode>,
     probe_cool_boost: bool,
     id: u64,
+    oem_running: bool,
 ) -> RestoreReport {
     let mut failures = Vec::new();
     let mut skipped = Vec::new();
@@ -367,11 +369,18 @@ fn restore(
     rt.coordinator_mut().sync_power_mode(mode);
     let active_game = mode.is_some()
         && game_mode.is_some_and(|m| {
-            modes.contains(&m) && (!m.requires_ac() || source == PowerSourceKind::Ac)
+            modes.contains(&m) && (source == PowerSourceKind::Unknown || m.allowed_on(source))
         });
+    // While the OEM console runs it owns the mode key and may have already switched
+    // the firmware before PreySense finished starting or waking. The live firmware
+    // mode wins over the saved preference so both apps keep showing the same mode.
+    let followed_firmware_mode = oem_running
+        && source != PowerSourceKind::Unknown
+        && mode.is_some_and(|m| modes.contains(&m) && m.allowed_on(source));
     if saved
         && game_mode.is_none()
         && mode.is_some()
+        && !followed_firmware_mode
         && let Some(target) = requested_mode(cfg, source, &modes)
         && mode != Some(target)
         && rt.coordinator().backend().power_source() == raw_source
@@ -517,6 +526,7 @@ fn restore(
         usb_c_pd,
         mode,
         mode_written,
+        followed_firmware_mode,
         active_game,
         modes,
         calibration,
@@ -614,6 +624,7 @@ impl AppRuntimeCore {
         // Only sample the static MSR pair on first startup, before any session tuning.
         let calibrate = !resume && !self.session_restore_pending_source && game_mode.is_none();
         let probe_cool_boost = self.cool_boost_supported.is_none();
+        let oem_running = self.refresh_oem_console_state(Instant::now(), false);
         let id = self.next_request_id;
         // Reserve a generous request-ID stride for the commands issued inside `restore()`.
         self.next_request_id = id.wrapping_add(16);
@@ -632,7 +643,16 @@ impl AppRuntimeCore {
                 } else {
                     Ok(())
                 };
-                let mut report = restore(rt, &cfg, saved, resume, game_mode, probe_cool_boost, id);
+                let mut report = restore(
+                    rt,
+                    &cfg,
+                    saved,
+                    resume,
+                    game_mode,
+                    probe_cool_boost,
+                    id,
+                    oem_running,
+                );
                 if let Err(err) = calibration {
                     report.failures.push(format!(
                         "factory calibration ({})",
@@ -657,6 +677,18 @@ impl AppRuntimeCore {
         }
         if let Some(message) = info {
             self.log.logger().info(&message);
+        }
+        if report.followed_firmware_mode {
+            self.log.logger().info(&format!(
+                "OEM console is running; adopted firmware mode {:?} instead of the saved preference.",
+                report.mode
+            ));
+        }
+        if !report.resume {
+            // The OEM console may finish applying an early mode-key press after restore.
+            self.oem_reconcile_at = Some(
+                Instant::now() + oem_console::OEM_STARTUP_RECONCILE_DELAY,
+            );
         }
         if let Some(active) = report.calibration
             && self.pending_battery_calibration.is_none()
@@ -930,7 +962,7 @@ mod tests {
             .unwrap();
         let cfg = core.store.shared_snapshot();
         let rx = owner.transaction(move |rt| {
-            let report = restore(rt, &cfg, true, false, None, false, 1);
+            let report = restore(rt, &cfg, true, false, None, false, 1, false);
             (report, rt.coordinator().state().power_mode.confirmed)
         });
         owner.park(false);
@@ -1026,6 +1058,7 @@ mod tests {
             usb_c_pd: None,
             mode: Some(PowerMode::Balanced),
             mode_written: false,
+            followed_firmware_mode: false,
             recovered_from: None,
             modes: PowerMode::ALL.to_vec(),
             active_game: false,
@@ -1221,6 +1254,7 @@ mod tests {
                 usb_c_pd: None,
                 mode: Some(PowerMode::Balanced),
                 mode_written: false,
+                followed_firmware_mode: false,
                 recovered_from: None,
                 modes: PowerMode::ALL.to_vec(),
                 active_game: false,
@@ -1258,6 +1292,7 @@ mod tests {
                 usb_c_pd: None,
                 mode: Some(PowerMode::Balanced),
                 mode_written: false,
+                followed_firmware_mode: false,
                 recovered_from: None,
                 modes: PowerMode::ALL.to_vec(),
                 active_game: false,
@@ -1306,7 +1341,7 @@ mod tests {
             baseline: None,
         });
 
-        let report = restore(&mut rt, &cfg, true, false, None, false, 1);
+        let report = restore(&mut rt, &cfg, true, false, None, false, 1, false);
         assert!(report.prochot_clear_pending);
         assert!(!report.prochot_restored);
         assert_eq!(report.overdrive, Some(OverdriveRestore::Unsupported));
@@ -1324,7 +1359,7 @@ mod tests {
             restore_pending: true,
             baseline: None,
         });
-        let enabled_report = restore(&mut rt, &cfg, true, false, None, false, 5);
+        let enabled_report = restore(&mut rt, &cfg, true, false, None, false, 5, false);
         assert!(enabled_report.prochot_clear_pending);
         assert!(!enabled_report.prochot_restored);
         assert!(
@@ -1342,7 +1377,7 @@ mod tests {
         err_subsystems.power_source_reader = Arc::new(|| PowerSourceKind::Ac);
         let (mut err_rt, _rx) =
             HardwareRuntimeFactory::open_with_subsystems(err_config, err_subsystems);
-        let err_report = restore(&mut err_rt, &cfg, true, false, None, false, 10);
+        let err_report = restore(&mut err_rt, &cfg, true, false, None, false, 10, false);
         assert_eq!(err_report.overdrive, None);
     }
 
@@ -1443,6 +1478,7 @@ mod tests {
                 game,
                 false,
                 1,
+                false,
             );
             assert_eq!(*writes.lock().unwrap(), expected);
             assert_eq!(rt.coordinator().state().power_mode.confirmed, report.mode);
@@ -1452,9 +1488,22 @@ mod tests {
 
     #[test]
     fn valid_or_transient_modes_need_no_recovery() {
-        for mode in PowerMode::ALL {
+        for mode in PowerMode::ALL
+            .into_iter()
+            .filter(|m| m.allowed_on(PowerSourceKind::Ac))
+        {
             let report = RecoveryWmi::new(mode.to_wmi_byte()).run(
                 PowerSourceKind::Ac,
+                Some(mode),
+                None,
+                &[],
+            );
+            assert_eq!(report.mode, Some(mode));
+            assert_eq!(report.recovered_from, None);
+        }
+        for mode in [PowerMode::Balanced, PowerMode::Eco] {
+            let report = RecoveryWmi::new(mode.to_wmi_byte()).run(
+                PowerSourceKind::Battery,
                 Some(mode),
                 None,
                 &[],

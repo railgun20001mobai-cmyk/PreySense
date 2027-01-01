@@ -193,6 +193,10 @@
           "type": "boolean",
           "default": false
         },
+        "SyncWindowsPowerOverlay": {
+          "type": "boolean",
+          "default": false
+        },
         "DebugLogging": {
           "type": "boolean",
           "default": false

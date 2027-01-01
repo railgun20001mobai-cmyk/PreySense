@@ -359,11 +359,13 @@ impl HardwareSimulator {
 
         match env.command {
             HardwareCommand::SetPowerMode(mode) => {
-                if mode.requires_ac() && self.power_source == PowerSourceKind::Battery {
+                if self.power_source == PowerSourceKind::Battery
+                    && !mode.allowed_on(PowerSourceKind::Battery)
+                {
                     return vec![HardwareEvent::CommandFinished(CommandResult::rejected(
                         env.request_id,
                         self.generation,
-                        "Performance and Turbo require AC power.",
+                        "Mode is not available on this power source.",
                     ))];
                 }
                 if self.power_mode == mode {

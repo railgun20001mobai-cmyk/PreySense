@@ -25,6 +25,7 @@ use windows::Win32::Security::{
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
+use windows::Win32::System::ProcessStatus::K32EnumProcesses;
 use windows::Win32::System::Threading::{
     CREATE_UNICODE_ENVIRONMENT, CreateProcessWithTokenW, GetCurrentProcess, OpenProcess,
     OpenProcessToken, PROCESS_INFORMATION, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -947,6 +948,46 @@ pub fn query_process_image_path_by_pid(process_id: u32) -> Option<PathBuf> {
         OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?
     })?;
     query_process_image_path_for_handle(handle.as_raw())
+}
+
+/// Process names (without `.exe`) of the Acer OEM performance consoles that own
+/// the chassis mode key while running.
+pub const OEM_CONSOLE_PROCESS_NAMES: &[&str] = &[
+    "PredatorSense",
+    "NitroSense",
+    "PredatorSenseApp",
+    "AcerPredatorSense",
+    "NitroSenseApp",
+];
+
+/// Returns `true` when Predator Sense / Nitro Sense (or one of its variants) is
+/// currently running. The caller caches the result; enumeration opens processes
+/// with query-limited rights and never blocks on their message loops.
+pub fn is_oem_console_running() -> bool {
+    let mut pids = vec![0u32; 1024];
+    loop {
+        let mut bytes = 0u32;
+        let capacity = std::mem::size_of_val(pids.as_slice()) as u32;
+        // SAFETY: `pids` provides `capacity` writable bytes and stays live across the call.
+        if !unsafe { K32EnumProcesses(pids.as_mut_ptr(), capacity, &mut bytes) }.as_bool() {
+            return false;
+        }
+        if bytes < capacity || pids.len() >= 65536 {
+            pids.truncate(bytes as usize / std::mem::size_of::<u32>());
+            break;
+        }
+        pids.resize(pids.len() * 2, 0);
+    }
+    pids.into_iter().any(|pid| {
+        pid != 0
+            && query_process_image_path_by_pid(pid)
+                .and_then(|path| path.file_stem().map(|s| s.to_string_lossy().into_owned()))
+                .is_some_and(|stem| {
+                    OEM_CONSOLE_PROCESS_NAMES
+                        .iter()
+                        .any(|name| name.eq_ignore_ascii_case(&stem))
+                })
+    })
 }
 
 #[cfg(test)]
