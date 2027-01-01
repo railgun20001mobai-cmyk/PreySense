@@ -63,11 +63,167 @@ namespace PreySense.Frontend.ViewModels
         /// <summary>True while Predator Sense / Nitro Sense runs and keeps the mode key.</summary>
         [ObservableProperty] private bool _isOemModeAppRunning;
 
+        // Test seam for the OEM console process probe.
+        internal Func<bool>? OemAppRunningProbe { get; set; }
+
+        private bool IsOemModeAppRunningNow() => (OemAppRunningProbe ?? Services.OemModeAppDetector.IsRunning)();
+
         internal void RefreshOemModeAppState()
         {
-            bool running = Services.OemModeAppDetector.IsRunning();
+            bool running = IsOemModeAppRunningNow();
             if (running != IsOemModeAppRunning)
                 IsOemModeAppRunning = running;
+        }
+
+        private void OnOemModeAppTimerTick()
+        {
+            RefreshOemModeAppState();
+            if (IsOemModeAppRunning)
+                _ = SafeAdoptOemModeAsync();
+        }
+
+        private async Task SafeAdoptOemModeAsync()
+        {
+            try { await TryAdoptOemModeAsync(); }
+            catch (Exception ex) { AppLogger.Error($"OEM mode sync failed: {ex.Message}"); }
+        }
+
+        /// <summary>
+        /// While an OEM console runs it owns the chassis mode key and keeps its own UI state.
+        /// The only shared truth is the firmware mode, so PreySense follows whatever the EC
+        /// reports instead of imposing its saved preference (which left both apps disagreeing
+        /// when the key was pressed before PreySense finished starting or waking).
+        /// </summary>
+        internal async Task<bool> TryAdoptOemModeAsync()
+        {
+            if (_disposed || IsBusy || _modeSwitchGate.CurrentCount == 0 || IsModeSelectionPending()) return false;
+            if (!IsOemModeAppRunningNow()) return false;
+
+            (byte Mode, PowerSourceKind Source)? live = null;
+            try
+            {
+                live = await Task.Run(() =>
+                {
+                    if (!_hw.TryGetLivePowerMode(out byte mode) || !ProfileManager.IsSupportedMode(mode))
+                        return ((byte, PowerSourceKind)?)null;
+                    PowerSourceKind source;
+                    try { source = _hw.GetPowerSource(); } catch { source = PowerSourceKind.Unknown; }
+                    return (mode, source);
+                }).ConfigureAwait(true);
+            }
+            catch (Exception ex) { AppLogger.Error($"Could not read the firmware mode for OEM sync: {ex.Message}"); }
+            if (live is not { } state || _disposed) return false;
+            if (!IsModeSupportedForSource(state.Mode, state.Source)) return false;
+
+            return await _dispatcher.InvokeAsync(() => AdoptOemModeOnUi(state.Mode, state.Source));
+        }
+
+        internal static bool IsModeSupportedForSource(byte mode, PowerSourceKind source) => source switch
+        {
+            PowerSourceKind.Ac => mode is 0x00 or 0x01 or 0x04 or 0x05,
+            PowerSourceKind.Battery => mode is 0x01 or 0x06,
+            _ => ProfileManager.IsSupportedMode(mode)
+        };
+
+        private bool AdoptOemModeOnUi(byte mode, PowerSourceKind source)
+        {
+            if (_disposed || IsBusy || _modeSwitchGate.CurrentCount == 0 || IsModeSelectionPending()) return false;
+            if (source != PowerSourceKind.Unknown)
+                UpdatePowerSourceState(source);
+            if (ActivePowerMode == mode) return false;
+
+            AppLogger.Log($"OEM console mode 0x{mode:X2} differs from PreySense 0x{ActivePowerMode:X2}; adopting the firmware mode.");
+            ActivePowerMode = mode;
+            UpdateModeName(mode);
+            NotifyModeSelectionsChanged();
+            RememberSourceProfile(mode);
+            ScheduleHotkeyLightingRestoreAfterModeSwitch();
+            _ = ApplyAdoptedModeEffectsAsync(mode);
+            return true;
+        }
+
+        private async Task ApplyAdoptedModeEffectsAsync(byte mode)
+        {
+            try
+            {
+                if (IsHardwareTuningEnabled)
+                {
+                    var result = await Task.Run(() => ApplySavedDriverTuning(mode, switchHardwareMode: false));
+                    if (!result.Success) AppLogger.Log($"Adopted mode 0x{mode:X2}: tuning not applied ({result.Status}).");
+                }
+                else if (!await ApplyCpuBoostForModeAsync(mode))
+                {
+                    AppLogger.Log($"Adopted mode 0x{mode:X2}: CPU boost could not be applied.");
+                }
+                await Task.Run(RestoreFanMode);
+            }
+            catch (Exception ex) { AppLogger.Error($"Applying adopted mode 0x{mode:X2} failed: {ex.Message}"); }
+            PersistSessionSettings();
+        }
+
+        internal TimeSpan StartupOemReconcileDelay { get; set; } = TimeSpan.FromSeconds(4);
+
+        /// <summary>
+        /// One delayed pass after startup restore: the OEM console may apply the key's mode
+        /// change asynchronously, after PreySense already read the EC.
+        /// </summary>
+        internal async Task ReconcileOemModeAfterStartupAsync()
+        {
+            try { await Task.Delay(StartupOemReconcileDelay).ConfigureAwait(true); } catch { return; }
+            if (_disposed) return;
+            RefreshOemModeAppState();
+            if (IsOemModeAppRunning)
+                await TryAdoptOemModeAsync();
+        }
+
+        // Retries cover the WMI provider still starting at logon or an async EC transition.
+        private bool TryReadLiveFirmwareMode(PowerSourceKind source, out byte mode, int attempts = 6, int delayMs = 200)
+        {
+            mode = 0xFF;
+            for (int attempt = 0; attempt < attempts; attempt++)
+            {
+                if (_disposed) break;
+                try
+                {
+                    if (_hw.TryGetLivePowerMode(out byte live) && IsModeSupportedForSource(live, source))
+                    {
+                        mode = live;
+                        return true;
+                    }
+                }
+                catch (Exception ex) { AppLogger.Error($"Live firmware mode read failed: {ex.Message}"); }
+                if (attempt + 1 < attempts) Thread.Sleep(delayMs);
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// After a firmware mode write the EC settles asynchronously; an immediate readback
+        /// can still report the previous mode and leave the UI stale. Poll until it settles.
+        /// Returns true when a valid live reading was obtained (possibly not the requested mode).
+        /// </summary>
+        private bool WaitForSettledFirmwareMode(byte expected, out byte settled, int attempts = 10, int delayMs = 200)
+        {
+            settled = expected;
+            bool read = false;
+            for (int attempt = 0; attempt < attempts; attempt++)
+            {
+                if (_disposed) break;
+                try
+                {
+                    if (_hw.TryGetLivePowerMode(out byte live) && ProfileManager.IsSupportedMode(live))
+                    {
+                        settled = live;
+                        read = true;
+                        if (live == expected) return true;
+                    }
+                }
+                catch (Exception ex) { AppLogger.Error($"Firmware mode readback failed: {ex.Message}"); }
+                if (attempt + 1 < attempts) Thread.Sleep(delayMs);
+            }
+            if (read && settled != expected)
+                AppLogger.Log($"Firmware mode 0x{settled:X2} did not settle to 0x{expected:X2}.");
+            return read;
         }
 
         /// <summary>

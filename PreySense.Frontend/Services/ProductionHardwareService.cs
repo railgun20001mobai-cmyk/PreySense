@@ -30,6 +30,7 @@ namespace PreySense.Frontend.Services
 
         private NvidiaGpuControl Gpu => NvidiaGpuControl.Shared;
         public bool TryGetPowerMode(out byte mode) => _wmi.TryGetPowerProfile(out mode);
+        public bool TryGetLivePowerMode(out byte mode) => _wmi.TryGetPowerProfileWmi(out mode);
         public CustomLightingEffectsEngine LightingEngine => _lightingEngine.Value;
         public WmiController Wmi => _wmi;
 

@@ -156,6 +156,7 @@ namespace PreySense.Frontend.ViewModels
                 if (_disposed) return;
                 IsBatteryLimitEnabled = enabled;
                 BatteryLimitPercent = enabled ? 80 : 100;
+                PersistSessionSettings(includeLighting: false);
                 DiagnosticMessage = enabled ? "Battery Care Limit Active (80%)" : "Battery Charge Limit Disabled (100%)";
             }
             catch (Exception ex) { DiagnosticMessage = $"Battery limit update failed: {ex.Message}"; }

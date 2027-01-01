@@ -37,6 +37,8 @@ namespace PreySense.Core.Services
         // Power Profiles
         byte CurrentPowerMode { get; }
         bool TryGetPowerMode(out byte mode) { mode = CurrentPowerMode; return true; }
+        /// <summary>Reads the firmware mode without falling back to a cached last-written value.</summary>
+        bool TryGetLivePowerMode(out byte mode) => TryGetPowerMode(out mode);
         bool SetPowerMode(byte mode);
         event EventHandler<byte>? PowerModeChanged;
 

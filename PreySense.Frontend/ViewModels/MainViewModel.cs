@@ -148,7 +148,7 @@ namespace PreySense.Frontend.ViewModels
             // Predator Sense keeps its own mode state; surface it so the warning below the mode
             // tiles explains why the two apps disagree.
             _oemModeAppTimer = new DispatcherTimer(TimeSpan.FromSeconds(10), DispatcherPriority.Background,
-                (_, _) => RefreshOemModeAppState(), _dispatcher);
+                (_, _) => OnOemModeAppTimerTick(), _dispatcher);
             _oemModeAppTimer.Start();
             RefreshOemModeAppState();
 
@@ -293,7 +293,7 @@ namespace PreySense.Frontend.ViewModels
 
         private void OnPowerModeChanged(object? sender, byte mode)
         {
-            App.Current?.Dispatcher?.InvokeAsync(async () => await ReconcilePowerModeChangeAsync(mode));
+            (_dispatcher ?? App.Current?.Dispatcher)?.InvokeAsync(async () => await ReconcilePowerModeChangeAsync(mode));
         }
 
         private bool ShouldIgnorePowerModeChange(byte mode) =>

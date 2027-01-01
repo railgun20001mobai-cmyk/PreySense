@@ -135,6 +135,8 @@ namespace PreySense.Frontend.ViewModels
             _ = ApplyStartupLightingAsync();
             if (_disposed) return;
             await RestoreSessionSettingsAsync("startup");
+            // The OEM console may finish applying an early mode-key press after restore.
+            _ = ReconcileOemModeAfterStartupAsync();
             await _dispatcher.InvokeAsync(InitializeGameMode);
             if (_disposed)
                 return;
@@ -165,6 +167,7 @@ namespace PreySense.Frontend.ViewModels
                 return;
 
             bool gateHeld = false;
+            bool followedFirmwareMode = false;
             try
             {
                 if (!await TryEnterModeSwitchGateAsync()) return;
@@ -189,16 +192,27 @@ namespace PreySense.Frontend.ViewModels
                         restoreWarning = "Power source: —. Source-specific settings were not applied.";
                         return;
                     }
-                    mode = source == PowerSourceKind.Battery
+                    byte requestedMode = source == PowerSourceKind.Battery
                         ? ProfileManager.BatterySourceProfileModeOrDefault(BatteryPowerModeIndex)
                         : ProfileManager.SourceProfileMode(AcPowerModeIndex);
+                    mode = requestedMode;
+                    // Predator Sense / Nitro Sense own the chassis mode key while they run and may
+                    // have switched the firmware before PreySense finished starting or waking.
+                    // Writing the saved preference over that leaves both apps showing different
+                    // modes, so the live firmware mode wins and the UI follows it.
+                    if (IsOemModeAppRunningNow() && TryReadLiveFirmwareMode(source, out byte liveMode))
+                    {
+                        mode = liveMode;
+                        followedFirmwareMode = true;
+                        if (mode != requestedMode)
+                            AppLogger.Log($"Adopting firmware mode 0x{mode:X2} set by the OEM console (saved preference 0x{requestedMode:X2}).");
+                    }
                     if (IsBatteryEnergySaverEnabled)
                         PowerLimitController.SetEnergySaverOnBattery(true);
 
                     if (!string.Equals(reason, "startup", StringComparison.OrdinalIgnoreCase))
                         ApplySavedLighting();
-                    restoreWarning = ApplyPersistedHardwareSettings(mode);
-                    if (_hw.TryGetPowerMode(out byte confirmedMode)) mode = confirmedMode;
+                    restoreWarning = ApplyPersistedHardwareSettings(mode, followedFirmwareMode, out mode);
                     if (string.Equals(reason, "startup", StringComparison.OrdinalIgnoreCase))
                         ApplyStartupBatteryRefreshRate();
                 });
@@ -211,6 +225,8 @@ namespace PreySense.Frontend.ViewModels
                     if (_disposed)
                         return;
                     UpdatePowerSourceState(source);
+                    if (followedFirmwareMode)
+                        RememberSourceProfile(mode);
                     ActivePowerMode = mode;
                     UpdateModeName(mode);
                     NotifyModeSelectionsChanged();
@@ -240,17 +256,35 @@ namespace PreySense.Frontend.ViewModels
                 {
                     _isRestoringSession = false;
                     ExitModeSwitchGate();
+                    if (followedFirmwareMode && !_disposed)
+                        PersistSessionSettings(includeLighting: false);
                 }
             }
         }
 
-        private string ApplyPersistedHardwareSettings(byte? modeOverride = null)
+        private string ApplyPersistedHardwareSettings(byte mode, bool firmwareModeAlreadyActive, out byte appliedMode)
         {
-            byte mode = modeOverride ?? ActivePowerMode;
             var failures = new System.Collections.Generic.List<string>();
-            var restored = RestoreSavedPowerMode(mode);
-            if (!restored.Success) failures.Add("Power profile: " + restored.Status);
-            if (_hw.TryGetPowerMode(out byte confirmedMode)) mode = confirmedMode;
+            if (firmwareModeAlreadyActive)
+            {
+                // The firmware already holds this mode (the OEM console set it). Rewriting it
+                // could race an in-flight OEM transition, so only re-apply the per-mode tuning.
+                if (IsHardwareTuningEnabled)
+                {
+                    var tuned = ApplySavedDriverTuning(mode, switchHardwareMode: false);
+                    if (!tuned.Success) failures.Add("Power profile: " + tuned.Status);
+                }
+                appliedMode = mode;
+            }
+            else
+            {
+                var restored = RestoreSavedPowerMode(mode);
+                if (!restored.Success) failures.Add("Power profile: " + restored.Status);
+                // The EC transition is asynchronous: an immediate readback can still report the
+                // previous mode and leave the UI stale. Poll briefly until the firmware settles.
+                appliedMode = WaitForSettledFirmwareMode(mode, out byte settled) ? settled : mode;
+            }
+            mode = appliedMode;
             TauSeconds = TauForMode(mode);
             if (!ApplyCpuBoostForMode(mode)) failures.Add("CPU boost could not be applied by Windows");
             RestoreFanMode();
@@ -294,7 +328,7 @@ namespace PreySense.Frontend.ViewModels
             PreySense.Core.Services.TelemetryCoordinator.InvalidateCurrentSnapshot();
             TriggerDisplayStateRefresh();
 
-            _ = App.Current?.Dispatcher.InvokeAsync(async () =>
+            _ = (_dispatcher ?? App.Current?.Dispatcher)?.InvokeAsync(async () =>
             {
                 if (_disposed)
                     return;

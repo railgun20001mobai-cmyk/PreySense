@@ -118,8 +118,10 @@ public partial class MainViewModel
             || !DriverFactoryCalibration.IsLegalGpuDynamicBoost(direct.DynamicBoostWatts) || direct.PlatformOffsetWatts % 5 != 0))
             return new(false, "GPU offsets are outside the supported Acer profile range or step.");
         if (DriverTuningExecutor is not null) return DriverTuningExecutor(request);
-        var backend = CpuDriverRuntime.Backend ?? throw new InvalidOperationException(CpuDriverRuntime.Status);
-        var cpu = CpuDriverRuntime.PowerLimits ?? throw new InvalidOperationException(CpuDriverRuntime.Status);
+        var backend = CpuDriverRuntime.Backend;
+        var cpu = CpuDriverRuntime.PowerLimits;
+        if (backend is null || cpu is null)
+            return new(false, CpuDriverRuntime.Status);
         var prochot = new CpuProchotController(backend);
         if (request.ProchotOffsetCelsius is int requestedOffset && !prochot.CanSetOffset(requestedOffset, out string preflight))
             return new(false, preflight);
@@ -163,7 +165,7 @@ public partial class MainViewModel
         return new(true, "Applied and read back successfully.");
     }
 
-    internal DriverTuningResult ApplySavedDriverTuning(byte mode)
+    internal DriverTuningResult ApplySavedDriverTuning(byte mode, bool switchHardwareMode = true)
     {
         var tuning = (TuningConfigurationReader?.Invoke() ?? TuningStore.GetCurrent()).Tuning;
         var profile = mode switch
@@ -186,14 +188,18 @@ public partial class MainViewModel
                 ? new(profile.GpuCoreClockOffsetMhz!.Value, profile.GpuMemoryClockOffsetMhz!.Value) : null);
         if (!applyCpuLimits && !gpuRuntime.HasValue && gpuOffsets is null)
         {
-            if (!_hw.SetPowerMode(mode))
+            if (switchHardwareMode && !_hw.SetPowerMode(mode))
                 return new(false, "Could not switch Acer mode.");
             return ApplyProfile(new(mode, 0, 0, 0, null, prochot, false));
         }
         if (!profile.HasValues)
+        {
+            if (!switchHardwareMode)
+                return new(true, "Acer mode already active.");
             return _hw.SetPowerMode(mode) ? new(true, "Acer mode selected.")
                 : new(false, "Could not switch Acer mode.");
-        if (!_hw.SetPowerMode(mode))
+        }
+        if (switchHardwareMode && !_hw.SetPowerMode(mode))
             return new(false, "Could not switch Acer mode.");
         return ApplyProfile(new(mode,
             profile.CpuPl1Watts ?? 0, profile.CpuPl2Watts ?? 0, profile.TauSeconds ?? 0,
