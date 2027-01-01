@@ -154,7 +154,10 @@ namespace PreySense.Frontend.ViewModels
 
             UpdateFanDemand();
 
-            _ = RefreshStartupPreferenceAsync();
+            // The startup task repair rewrites the real Task Scheduler entry to the current
+            // process executable, so mock-hardware host processes (tests, designer) must not run it.
+            if (_hw is not MockHardwareService)
+                _ = RefreshStartupPreferenceAsync();
 
             try
             {
